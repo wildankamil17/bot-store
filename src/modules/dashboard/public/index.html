@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Buku Kas & Operasional | TOKO ACIL</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+    <div id="auth-gate" class="auth-gate" hidden>
+      <div class="auth-card">
+        <div class="brand-lockup">
+          <img
+            src="/assets/logo.png"
+            alt="Monogram TOKO ACIL"
+            width="44"
+            height="44"
+            fetchpriority="high"
+            class="brand-mark"
+          />
+          <div>
+            <p class="brand-name">TOKO ACIL</p>
+            <p class="brand-sub">Akses Dashboard Lokal</p>
+          </div>
+        </div>
+        <h1 class="auth-title">Masukkan token akses</h1>
+        <p class="auth-copy">
+          Dashboard lokal ini dilindungi oleh <code>DASHBOARD_TOKEN</code> pada file
+          <code>.env</code>.
+        </p>
+        <form id="auth-form" class="stack-md" novalidate>
+          <div class="field">
+            <label for="auth-token-input">Token Dashboard</label>
+            <input
+              id="auth-token-input"
+              name="token"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Tempel token dari .env"
+              required
+            />
+          </div>
+          <p id="auth-error" class="form-feedback is-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary">Buka Dashboard</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="app-shell" class="app-shell">
+      <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+      <aside id="sidebar" class="sidebar" aria-label="Navigasi utama">
+        <div class="sidebar-top">
+          <a href="#ringkasan" class="brand-lockup" aria-label="TOKO ACIL Ringkasan Kasir">
+            <img
+              src="/assets/logo.png"
+              alt="Monogram TOKO ACIL"
+              width="40"
+              height="40"
+              fetchpriority="high"
+              class="brand-mark"
+            />
+            <div class="brand-text">
+              <span class="brand-name">TOKO ACIL</span>
+              <span class="brand-sub">Buku Kas Lokal</span>
+            </div>
+          </a>
+          <button
+            id="sidebar-collapse-btn"
+            type="button"
+            class="icon-btn desktop-only"
+            aria-expanded="true"
+            aria-controls="sidebar"
+            aria-label="Ringkas bilah navigasi"
+            title="Ringkas bilah navigasi"
+          >
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+              <path
+                d="M12.5 5L7.5 10L12.5 15"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="square"
+              />
+            </svg>
+          </button>
+          <button
+            id="drawer-close-btn"
+            type="button"
+            class="icon-btn mobile-only"
+            aria-label="Tutup menu navigasi"
+          >
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+              <path
+                d="M5 5L15 15M15 5L5 15"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="square"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="nav-groups" aria-label="Bagian dashboard">
+          <div class="nav-group">
+            <p class="nav-group-label">Operasional</p>
+            <ul class="nav-list">
+              <li>
+                <a href="#ringkasan" class="nav-link" data-nav="ringkasan">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+                    <path
+                      d="M3 16V9M8 16V4M13 16V11M17 16V7"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="square"
+                    />
+                  </svg>
+                  <span class="nav-label">Ringkasan Kasir</span>
+                </a>
+              </li>
+              <li>
+                <a href="#verifikasi" class="nav-link" data-nav="verifikasi">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+                    <rect
+                      x="3"
+                      y="4"
+                      width="14"
+                      height="12"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    />
+                    <path
+                      d="M7 10.2L9.2 12.4L13.4 7.8"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="square"
+                    />
+                  </svg>
+                  <span class="nav-label">Verifikasi Bayar</span>
+                  <span id="nav-pending-count" class="nav-count" hidden>0</span>
+                </a>
+              </li>
+              <li>
+                <a href="#pesanan" class="nav-link" data-nav="pesanan">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+                    <path
+                      d="M4 3H16V17L13 15.2L10 17L7 15.2L4 17V3Z"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    />
+                    <path d="M7 7.5H13M7 11H11.5" stroke="currentColor" stroke-width="1.6" />
+                  </svg>
+                  <span class="nav-label">Pesanan</span>
+                  <span id="nav-action-count" class="nav-count" hidden>0</span>
+                </a>
+              </li>
+              <li>
+                <a href="#stok" class="nav-link" data-nav="stok">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+                    <rect
+                      x="3"
+                      y="4"
+                      width="14"
+                      height="12"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    />
+                    <path d="M3 8.5H17M8.5 8.5V16" stroke="currentColor" stroke-width="1.6" />
+                  </svg>
+                  <span class="nav-label">Stok &amp; Produk</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="nav-group">
+            <p class="nav-group-label">Pengaturan</p>
+            <ul class="nav-list">
+              <li>
+                <a href="#roblox" class="nav-link" data-nav="roblox">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+                    <path
+                      d="M5.5 3.2L16.8 6.2L13.8 17.5L2.5 14.5L5.5 3.2Z"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                    />
+                    <rect
+                      x="8.6"
+                      y="8.8"
+                      width="2.6"
+                      height="2.6"
+                      transform="rotate(15 8.6 8.8)"
+                      fill="currentColor"
+                    />
+                  </svg>
+                  <span class="nav-label">Grup Roblox</span>
+                </a>
+              </li>
+              <li>
+                <a href="#sistem" class="nav-link" data-nav="sistem">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+                    <circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.6" />
+                    <path d="M10 6.5V10.5L12.8 12" stroke="currentColor" stroke-width="1.6" />
+                  </svg>
+                  <span class="nav-label">Sistem &amp; Backup</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            class="btn btn-quiet full-width"
+            aria-pressed="false"
+          >
+            <span id="theme-toggle-label">Mode Gelap</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button
+              id="mobile-menu-btn"
+              type="button"
+              class="btn btn-quiet mobile-only"
+              aria-expanded="false"
+              aria-controls="sidebar"
+            >
+              Menu
+            </button>
+            <div class="page-heading-wrap">
+              <h1 id="page-title" class="page-title">Ringkasan Kasir</h1>
+              <p id="page-subtitle" class="page-subtitle">
+                Pantau omzet nyata, status toko, dan stok kode langsung dari SQLite.
+              </p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button id="refresh-all-btn" type="button" class="btn btn-quiet">Muat Ulang</button>
+          </div>
+        </header>
+
+        <main id="main-content" class="main-content" tabindex="-1">
+          <div id="global-toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+          <!-- VIEW 1: RINGKASAN KASIR -->
+          <section id="view-ringkasan" class="view-section" data-view="ringkasan">
+            <div id="overview-state" class="state-banner" hidden></div>
+
+            <div class="ledger-masthead">
+              <div class="masthead-primary">
+                <div class="masthead-top-row">
+                  <p class="ledger-kicker">Omzet Lunas</p>
+                  <div class="segmented" role="group" aria-label="Filter periode omzet">
+                    <button type="button" class="seg-btn" data-range="today">Hari Ini</button>
+                    <button type="button" class="seg-btn" data-range="7d">7 Hari</button>
+                    <button type="button" class="seg-btn is-active" data-range="30d">
+                      30 Hari
+                    </button>
+                    <button type="button" class="seg-btn" data-range="all">Semua</button>
+                  </div>
+                </div>
+                <p id="metric-revenue" class="hero-figure">Rp0</p>
+                <p id="metric-revenue-note" class="masthead-meta">
+                  Memuat data transaksi dari database lokal...
+                </p>
+              </div>
+
+              <div class="masthead-controls">
+                <div class="control-block">
+                  <p class="control-label">Status Toko di Discord</p>
+                  <div class="control-row">
+                    <span id="store-status-pill" class="status-tag status-neutral">Memuat</span>
+                    <button id="toggle-store-btn" type="button" class="btn btn-primary">
+                      Ubah Status
+                    </button>
+                  </div>
+                  <p id="store-hours-text" class="control-hint"></p>
+                </div>
+
+                <div class="control-block">
+                  <p class="control-label">Perlu Tindakan Staff</p>
+                  <div class="control-row">
+                    <span id="metric-actionable" class="sub-figure">0 order</span>
+                    <button id="jump-actionable-btn" type="button" class="btn btn-quiet">
+                      Lihat Antrean
+                    </button>
+                  </div>
+                  <p id="metric-actionable-breakdown" class="control-hint"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="overview-split">
+              <article class="panel chart-panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Berapa omzet lunas harian dalam 14 hari terakhir?</h2>
+                    <p id="chart-hover-readout" class="panel-sub">
+                      Arahkan kursor atau fokus keyboard ke batang tanggal untuk melihat rincian.
+                    </p>
+                  </div>
+                </div>
+                <div id="daily-chart-container" class="chart-box"></div>
+              </article>
+
+              <article class="panel stock-alert-panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Kesehatan Stok Kode</h2>
+                    <p class="panel-sub">Produk aktif diurutkan dari stok tersedia terendah.</p>
+                  </div>
+                  <a href="#stok" class="text-link">Kelola Stok</a>
+                </div>
+                <div id="overview-stock-list" class="ledger-list"></div>
+              </article>
+            </div>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Transaksi Terbaru</h2>
+                  <p class="panel-sub">8 pesanan terakhir yang masuk ke bot TOKO ACIL.</p>
+                </div>
+                <a href="#pesanan" class="text-link">Lihat Semua Pesanan</a>
+              </div>
+              <div class="table-wrap">
+                <table class="ledger-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Kode Order</th>
+                      <th scope="col">Produk</th>
+                      <th scope="col" class="num-col">Total</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Waktu (WIB)</th>
+                      <th scope="col"><span class="sr-only">Aksi</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="recent-orders-body"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+
+          <!-- VIEW 2: VERIFIKASI PEMBAYARAN -->
+          <section id="view-verifikasi" class="view-section" data-view="verifikasi" hidden>
+            <div id="verify-state" class="state-banner" hidden></div>
+            <div id="verify-list" class="stack-lg"></div>
+          </section>
+
+          <!-- VIEW 3: PESANAN -->
+          <section id="view-pesanan" class="view-section" data-view="pesanan" hidden>
+            <div class="toolbar">
+              <div class="toolbar-search">
+                <label for="order-search-input" class="sr-only">Cari kode order atau produk</label>
+                <input
+                  id="order-search-input"
+                  type="search"
+                  placeholder="Cari kode order, nama produk, atau Discord ID..."
+                />
+              </div>
+              <div class="toolbar-filters">
+                <label for="order-status-select" class="sr-only">Filter status pesanan</label>
+                <select id="order-status-select">
+                  <option value="ALL">Semua Status</option>
+                  <option value="ACTIONABLE">Perlu Tindakan</option>
+                  <option value="AWAITING_PAYMENT">Menunggu Bayar</option>
+                  <option value="PAYMENT_SUBMITTED">Bukti Terkirim</option>
+                  <option value="PROCESSING">Diproses</option>
+                  <option value="COMPLETED">Selesai</option>
+                  <option value="CLOSED_OTHER">Batal / Kedaluwarsa / Refund</option>
+                </select>
+                <button id="export-csv-btn" type="button" class="btn btn-primary">
+                  Ekspor CSV Excel
+                </button>
+              </div>
+            </div>
+
+            <div id="orders-state" class="state-banner" hidden></div>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Buku Pesanan</h2>
+                  <p id="orders-count-note" class="panel-sub">Memuat daftar pesanan...</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="ledger-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Kode Order</th>
+                      <th scope="col">Produk &amp; Jumlah</th>
+                      <th scope="col">Pembeli (Discord ID)</th>
+                      <th scope="col" class="num-col">Total</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Waktu (WIB)</th>
+                      <th scope="col"><span class="sr-only">Detail</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="orders-table-body"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+
+          <!-- VIEW 3: STOK & PRODUK -->
+          <section id="view-stok" class="view-section" data-view="stok" hidden>
+            <div id="stock-state" class="state-banner" hidden></div>
+
+            <div class="stock-layout">
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Daftar Produk &amp; Sisa Stok</h2>
+                    <p class="panel-sub">
+                      Ubah harga atau tambah produk langsung di sini. Kode digital tetap terenkripsi
+                      AES-256-GCM.
+                    </p>
+                  </div>
+                  <button id="open-create-product-btn" type="button" class="btn btn-primary">
+                    Tambah Produk
+                  </button>
+                </div>
+                <div class="table-wrap">
+                  <table class="ledger-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Produk</th>
+                        <th scope="col">Mode</th>
+                        <th scope="col" class="num-col">Harga</th>
+                        <th scope="col" class="num-col">Tersedia</th>
+                        <th scope="col" class="num-col">Terjual</th>
+                        <th scope="col"><span class="sr-only">Pilih</span></th>
+                      </tr>
+                    </thead>
+                    <tbody id="stock-table-body"></tbody>
+                  </table>
+                </div>
+              </article>
+
+              <article class="panel upload-panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Unggah Batch Stok Kode</h2>
+                    <p class="panel-sub">
+                      Satu kode per baris. Duplikat otomatis ditolak dan panel Discord ikut
+                      diperbarui.
+                    </p>
+                  </div>
+                </div>
+                <form id="stock-upload-form" class="stack-md" novalidate>
+                  <div class="field">
+                    <label for="stock-product-select">Produk Kode (AUTO)</label>
+                    <select id="stock-product-select" name="productId" required></select>
+                  </div>
+                  <div class="field">
+                    <label for="stock-file-input">Atau pilih file .txt (opsional)</label>
+                    <input id="stock-file-input" type="file" accept=".txt,text/plain" />
+                  </div>
+                  <div class="field">
+                    <label for="stock-codes-textarea">Daftar Kode Baru (1 baris = 1 stok)</label>
+                    <textarea
+                      id="stock-codes-textarea"
+                      name="rawCodes"
+                      rows="8"
+                      placeholder="Tempel kode stok di sini, pisahkan dengan baris baru"
+                      required
+                    ></textarea>
+                    <p id="stock-line-counter" class="field-hint">0 baris siap diunggah.</p>
+                  </div>
+                  <p
+                    id="stock-form-feedback"
+                    class="form-feedback"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                  ></p>
+                  <button id="stock-submit-btn" type="submit" class="btn btn-primary">
+                    Simpan Stok Kode
+                  </button>
+                </form>
+              </article>
+            </div>
+          </section>
+
+          <!-- VIEW 4: GRUP ROBLOX -->
+          <section id="view-roblox" class="view-section" data-view="roblox" hidden>
+            <div id="roblox-state" class="state-banner" hidden></div>
+
+            <div class="stock-layout">
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Grup Roblox Terdaftar</h2>
+                    <p id="roblox-meta-note" class="panel-sub">
+                      Memuat daftar grup payout dari database...
+                    </p>
+                  </div>
+                </div>
+                <div id="roblox-groups-list" class="ledger-list"></div>
+              </article>
+
+              <div class="stack-lg">
+                <article class="panel">
+                  <div class="panel-header">
+                    <div>
+                      <h2 class="panel-title">Daftarkan Grup Baru</h2>
+                      <p class="panel-sub">
+                        Masukkan ID angka grup atau tempel link
+                        <code>roblox.com/communities/...</code>.
+                      </p>
+                    </div>
+                  </div>
+                  <form id="roblox-add-form" class="stack-md" novalidate>
+                    <div class="field">
+                      <label for="roblox-group-input">ID Grup atau Link Grup Roblox</label>
+                      <input
+                        id="roblox-group-input"
+                        name="groupIdOrUrl"
+                        type="text"
+                        placeholder="Contoh: 12345678 atau https://www.roblox.com/communities/12345678"
+                        required
+                      />
+                    </div>
+                    <div class="field">
+                      <label for="roblox-name-input">Nama Tampilan (Opsional)</label>
+                      <input
+                        id="roblox-name-input"
+                        name="customName"
+                        type="text"
+                        placeholder="Kosongkan untuk mengambil nama resmi dari Roblox"
+                      />
+                    </div>
+                    <p
+                      id="roblox-add-feedback"
+                      class="form-feedback"
+                      role="status"
+                      aria-live="polite"
+                      hidden
+                    ></p>
+                    <button id="roblox-add-btn" type="submit" class="btn btn-primary">
+                      Daftarkan Grup
+                    </button>
+                  </form>
+                </article>
+
+                <article class="panel">
+                  <div class="panel-header">
+                    <div>
+                      <h2 class="panel-title">Syarat Minimal Hari Payout</h2>
+                      <p class="panel-sub">Standar keanggotaan grup Roblox adalah 14 hari.</p>
+                    </div>
+                  </div>
+                  <form id="roblox-rule-form" class="inline-form" novalidate>
+                    <div class="field">
+                      <label for="roblox-min-days-input">Minimal Hari Join</label>
+                      <input
+                        id="roblox-min-days-input"
+                        name="minimumDays"
+                        type="number"
+                        min="0"
+                        max="90"
+                        value="14"
+                        required
+                      />
+                    </div>
+                    <button id="roblox-rule-btn" type="submit" class="btn btn-quiet">
+                      Simpan Aturan
+                    </button>
+                  </form>
+                  <p
+                    id="roblox-rule-feedback"
+                    class="form-feedback"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                  ></p>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 5: SISTEM & BACKUP -->
+          <section id="view-sistem" class="view-section" data-view="sistem" hidden>
+            <div id="system-state" class="state-banner" hidden></div>
+
+            <div class="stock-layout">
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Kesehatan Bot &amp; Channel Aktif</h2>
+                    <p class="panel-sub">Data aktual proses Node.js dan konfigurasi server.</p>
+                  </div>
+                </div>
+                <dl id="system-health-list" class="kv-list"></dl>
+              </article>
+
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Cadangan Database SQLite</h2>
+                    <p class="panel-sub">File cadangan terbaru yang tersimpan di folder lokal.</p>
+                  </div>
+                  <button id="run-backup-btn" type="button" class="btn btn-primary">
+                    Buat Backup Sekarang
+                  </button>
+                </div>
+                <p
+                  id="backup-feedback"
+                  class="form-feedback"
+                  role="status"
+                  aria-live="polite"
+                  hidden
+                ></p>
+                <div id="backup-files-list" class="ledger-list"></div>
+              </article>
+            </div>
+          </section>
+        </main>
+
+        <footer class="app-footer">
+          <p>
+            TOKO ACIL Admin Lokal (127.0.0.1). Data dibaca langsung dari SQLite tanpa penyimpanan
+            cloud luar.
+          </p>
+        </footer>
+      </div>
+    </div>
+
+    <!-- ORDER DETAIL DIALOG -->
+    <div id="order-modal-backdrop" class="modal-backdrop" hidden>
+      <div
+        id="order-modal"
+        class="modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-modal-title"
+      >
+        <div class="modal-header">
+          <div>
+            <h2 id="order-modal-title" class="panel-title">Detail Pesanan</h2>
+            <p id="order-modal-sub" class="panel-sub"></p>
+          </div>
+          <button
+            id="order-modal-close"
+            type="button"
+            class="icon-btn"
+            aria-label="Tutup detail pesanan"
+          >
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+              <path
+                d="M5 5L15 15M15 5L5 15"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="square"
+              />
+            </svg>
+          </button>
+        </div>
+        <div id="order-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- PRODUCT CREATE / EDIT DIALOG -->
+    <div id="product-modal-backdrop" class="modal-backdrop" hidden>
+      <div
+        id="product-modal"
+        class="modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-modal-title"
+      >
+        <div class="modal-header">
+          <div>
+            <h2 id="product-modal-title" class="panel-title">Tambah Produk Baru</h2>
+            <p id="product-modal-sub" class="panel-sub">
+              Perubahan langsung memperbarui katalog dan panel harga di Discord.
+            </p>
+          </div>
+          <button
+            id="product-modal-close"
+            type="button"
+            class="icon-btn"
+            aria-label="Tutup formulir produk"
+          >
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none">
+              <path
+                d="M5 5L15 15M15 5L5 15"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="square"
+              />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <form id="product-form" class="stack-md" novalidate>
+            <input id="product-edit-id" type="hidden" value="" />
+            <div class="field">
+              <label for="product-name-input">Nama Produk</label>
+              <input
+                id="product-name-input"
+                type="text"
+                maxlength="80"
+                placeholder="Contoh: REDFINGER 30 DAY"
+                required
+              />
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="product-price-input">Harga Satuan (IDR)</label>
+                <input
+                  id="product-price-input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="Contoh: 25000"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="product-mode-select">Mode Pengiriman</label>
+                <select id="product-mode-select">
+                  <option value="AUTO">AUTO (Kode Digital Otomatis)</option>
+                  <option value="MANUAL">MANUAL (Diproses Staff)</option>
+                </select>
+              </div>
+            </div>
+            <div id="product-category-field" class="field">
+              <label for="product-category-input">Kategori</label>
+              <input
+                id="product-category-input"
+                type="text"
+                list="product-categories-datalist"
+                maxlength="60"
+                placeholder="Contoh: Redfinger atau Robux"
+              />
+              <datalist id="product-categories-datalist"></datalist>
+            </div>
+            <div class="field">
+              <label for="product-desc-input">Deskripsi Singkat (Opsional)</label>
+              <input
+                id="product-desc-input"
+                type="text"
+                maxlength="300"
+                placeholder="Keterangan singkat produk di katalog"
+              />
+            </div>
+            <div id="product-active-field" class="checkbox-field" hidden>
+              <input id="product-active-checkbox" type="checkbox" checked />
+              <label for="product-active-checkbox">Produk aktif dan tampil di panel toko</label>
+            </div>
+            <p
+              id="product-form-feedback"
+              class="form-feedback"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></p>
+            <div class="modal-actions">
+              <button id="product-cancel-btn" type="button" class="btn btn-quiet">Batal</button>
+              <button id="product-save-btn" type="submit" class="btn btn-primary">
+                Simpan Produk
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,41 @@
+{
+  "name": "toko-acil-discord-bot",
+  "version": "0.1.0",
+  "description": "TOKO ACIL — Trusted Store Since 2022 Discord Bot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.17.0"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "deploy": "tsx src/scripts/deploy-commands.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
+    "db:migrate": "tsx src/database/migrate-cli.ts up",
+    "db:status": "tsx src/database/migrate-cli.ts status",
+    "db:backup": "tsx src/scripts/backup-db.ts backup",
+    "db:verify-backup": "tsx src/scripts/backup-db.ts verify"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
