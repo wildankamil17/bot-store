@@ -66,7 +66,14 @@ export async function notifyPaymentSubmitted(params: {
   const settings = params.settingsRepo.findByGuildId(params.order.guildId);
   const reviewEmbed = buildStaffPaymentReviewEmbed(params.order, params.submission);
   const reviewRows = buildStaffPaymentReviewRows(params.order.id);
-  const staffMention = settings?.staffRoleId ? `<@&${settings.staffRoleId}>` : 'Staff TOKO ACIL';
+  const staffMention =
+    params.order.deliveryMode === 'AUTO'
+      ? settings?.adminRoleId
+        ? `<@&${settings.adminRoleId}>`
+        : 'Admin TOKO ACIL'
+      : settings?.staffRoleId
+        ? `<@&${settings.staffRoleId}>`
+        : 'Staff TOKO ACIL';
 
   // Forward staff payment review card EXCLUSIVELY to the admin/staff-only payment log channel.
   await sendToTextChannel(
@@ -113,11 +120,7 @@ export async function notifyLowAutoStockIfNeeded(params: {
   }
 
   const settings = params.settingsRepo.findByGuildId(params.order.guildId);
-  const staffMention = settings?.adminRoleId
-    ? `<@&${settings.adminRoleId}>`
-    : settings?.staffRoleId
-      ? `<@&${settings.staffRoleId}>`
-      : 'Admin TOKO ACIL';
+  const staffMention = settings?.adminRoleId ? `<@&${settings.adminRoleId}>` : 'Admin TOKO ACIL';
 
   const variantNote = params.order.variantSnapshot ? ` (${params.order.variantSnapshot})` : '';
   const isEmpty = remaining === 0;
@@ -247,13 +250,13 @@ export async function notifyPaymentApprovedOutcome(params: {
 
   if (delivery.kind === 'AUTO_NEEDS_STOCK') {
     const alertEmbed = buildNeedsStockAlertEmbed(order);
-    const staffMention = settings?.staffRoleId ? `<@&${settings.staffRoleId}>` : 'Staff TOKO ACIL';
+    const adminMention = settings?.adminRoleId ? `<@&${settings.adminRoleId}>` : 'Admin TOKO ACIL';
 
     await sendToTextChannel(
       params.client,
       order.ticketChannelId,
       {
-        content: `<@${order.customerDiscordId}> ${staffMention}`,
+        content: `<@${order.customerDiscordId}> ${adminMention}`,
         embeds: [alertEmbed],
       },
       params.logger,
@@ -262,7 +265,7 @@ export async function notifyPaymentApprovedOutcome(params: {
       params.client,
       settings?.orderChannelId,
       {
-        content: `${staffMention} — Stok AUTO habis untuk \`${order.orderCode}\` (sudah dibayar)!`,
+        content: `${adminMention} — Stok AUTO habis untuk \`${order.orderCode}\` (sudah dibayar)!`,
         embeds: [alertEmbed],
       },
       params.logger,

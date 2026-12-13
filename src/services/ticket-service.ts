@@ -19,6 +19,7 @@ export interface CreateTicketChannelParams {
   customerDiscordId: string;
   staffRoleId: string;
   adminRoleId: string;
+  includeStaffRole: boolean;
   order: OrderRecord;
   brandColorHex: string | null;
 }
@@ -95,8 +96,11 @@ export class TicketService {
     }
 
     const settings = this.settingsRepo.findByGuildId(guildId);
-    const isStaff = this.permissionService.hasAccess(actor, 'STAFF', settings);
-    if (order.customerDiscordId !== actor.userId && !isStaff) {
+    const canManage =
+      order.deliveryMode === 'AUTO'
+        ? this.permissionService.hasAccess(actor, 'ADMIN', settings)
+        : this.permissionService.hasAccess(actor, 'STAFF', settings);
+    if (order.customerDiscordId !== actor.userId && !canManage) {
       throw new AuthorizationError(
         `Actor ${actor.userId} cannot access ticket for order ${order.orderCode}`,
         'Anda tidak memiliki izin untuk mengakses ticket pesanan milik pelanggan lain.',
@@ -125,6 +129,7 @@ export class TicketService {
         customerDiscordId: order.customerDiscordId,
         staffRoleId: settings.staffRoleId,
         adminRoleId: settings.adminRoleId,
+        includeStaffRole: order.deliveryMode !== 'AUTO',
         order,
         brandColorHex: settings.brandColorHex,
       });
@@ -193,6 +198,16 @@ export class TicketService {
       );
     }
 
+    if (
+      order.deliveryMode === 'AUTO' &&
+      !this.permissionService.hasAccess(actor, 'ADMIN', settings)
+    ) {
+      throw new AuthorizationError(
+        `Actor ${actor.userId} (non-ADMIN) cannot close AUTO order ticket ${order.orderCode}`,
+        'Ticket produk kode otomatis (`AUTO`) hanya dapat ditutup oleh **Admin / Owner TOKO ACIL**.',
+      );
+    }
+
     if (ticket.status === 'CLOSED') {
       return { order, ticket };
     }
@@ -255,6 +270,16 @@ export class TicketService {
       throw new NotFoundError(
         `Ticket channel for order ${order.orderCode} not found`,
         'Channel ticket untuk pesanan ini tidak ditemukan.',
+      );
+    }
+
+    if (
+      order.deliveryMode === 'AUTO' &&
+      !this.permissionService.hasAccess(actor, 'ADMIN', settings)
+    ) {
+      throw new AuthorizationError(
+        `Actor ${actor.userId} (non-ADMIN) cannot delete AUTO order ticket ${order.orderCode}`,
+        'Channel ticket produk kode otomatis (`AUTO`) hanya dapat dihapus oleh **Admin / Owner TOKO ACIL**.',
       );
     }
 

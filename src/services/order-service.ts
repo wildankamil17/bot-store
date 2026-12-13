@@ -318,17 +318,22 @@ export class OrderService {
         );
       }
 
-      const isStaff = this.permissionService.hasAccess(actor, 'STAFF', settings);
+      const canManage =
+        order.deliveryMode === 'AUTO'
+          ? this.permissionService.hasAccess(actor, 'ADMIN', settings)
+          : this.permissionService.hasAccess(actor, 'STAFF', settings);
       const isOwner = order.customerDiscordId === actor.userId;
 
-      if (!isStaff && !isOwner) {
+      if (!canManage && !isOwner) {
         throw new AuthorizationError(
           `Actor ${actor.userId} tried to cancel order ${order.orderCode} belonging to ${order.customerDiscordId}`,
-          'Anda tidak memiliki izin untuk membatalkan pesanan milik pelanggan lain.',
+          order.deliveryMode === 'AUTO'
+            ? 'Pesanan produk kode otomatis (`AUTO`) hanya dapat dibatalkan oleh pembeli atau **Admin / Owner TOKO ACIL**.'
+            : 'Anda tidak memiliki izin untuk membatalkan pesanan milik pelanggan lain.',
         );
       }
 
-      if (!isStaff && order.status !== 'PENDING_PAYMENT') {
+      if (!canManage && order.status !== 'PENDING_PAYMENT') {
         throw new AuthorizationError(
           `Customer ${actor.userId} cannot cancel order ${order.orderCode} in status ${order.status}`,
           'Pesanan hanya dapat dibatalkan sendiri saat masih **Menunggu Pembayaran**. Hubungi staff di ticket untuk bantuan.',
@@ -338,7 +343,7 @@ export class OrderService {
       assertOrderStatusTransition(order.status, 'CANCELLED');
 
       const cancelReason =
-        reason?.trim() || (isStaff ? 'Dibatalkan oleh staff' : 'Dibatalkan oleh pelanggan');
+        reason?.trim() || (canManage ? 'Dibatalkan oleh staff' : 'Dibatalkan oleh pelanggan');
       const updated = this.orderRepo.updateStatus({
         orderId: order.id,
         fromStatus: order.status,
@@ -424,7 +429,8 @@ export class OrderService {
     }
 
     const settings = this.settingsRepo.findByGuildId(order.guildId);
-    if (this.permissionService.hasAccess(actor, 'STAFF', settings)) {
+    const requiredLevel = order.deliveryMode === 'AUTO' ? 'ADMIN' : 'STAFF';
+    if (this.permissionService.hasAccess(actor, requiredLevel, settings)) {
       return;
     }
 

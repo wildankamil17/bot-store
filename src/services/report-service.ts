@@ -62,9 +62,12 @@ export class ReportService {
     const settings = this.settingsRepo.findByGuildId(guildId);
     this.permissionService.assertAccess(actor, 'STAFF', settings);
 
+    // Non-admin STAFF (Partner) only sees MANUAL orders; AUTO code orders are Admin/Owner only.
+    const isAdmin = this.permissionService.hasAccess(actor, 'ADMIN', settings);
     return this.reportRepo.listOrders({
       guildId,
       status: options.status,
+      deliveryMode: isAdmin ? undefined : 'MANUAL',
       limit: options.limit ?? 15,
     });
   }

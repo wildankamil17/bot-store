@@ -93,6 +93,8 @@ export class DeliveryService {
         throw new NotFoundError(`Order ${input.orderId} not found`, 'Pesanan tidak ditemukan.');
       }
 
+      this.assertAutoOrderRequiresAdmin(actor, order, 'mencatat pengiriman');
+
       if (
         order.status !== 'PROCESSING' &&
         order.status !== 'PAID' &&
@@ -153,11 +155,16 @@ export class DeliveryService {
         throw new NotFoundError(`Order ${orderId} not found`, 'Pesanan tidak ditemukan.');
       }
 
-      const isStaff = this.permissionService.hasAccess(actor, 'STAFF', settings);
-      if (order.customerDiscordId !== actor.userId && !isStaff) {
+      const canManage =
+        order.deliveryMode === 'AUTO'
+          ? this.permissionService.hasAccess(actor, 'ADMIN', settings)
+          : this.permissionService.hasAccess(actor, 'STAFF', settings);
+      if (order.customerDiscordId !== actor.userId && !canManage) {
         throw new AuthorizationError(
           `Actor ${actor.userId} cannot confirm receipt for order ${order.orderCode}`,
-          'Hanya pemilik pesanan atau staff yang dapat menandai pesanan selesai.',
+          order.deliveryMode === 'AUTO'
+            ? 'Untuk produk kode otomatis (AUTO), hanya pembeli atau **Admin / Owner TOKO ACIL** yang dapat menandai pesanan selesai.'
+            : 'Hanya pemilik pesanan atau staff yang dapat menandai pesanan selesai.',
         );
       }
 
@@ -174,7 +181,9 @@ export class DeliveryService {
         fromStatus: order.status,
         toStatus: 'COMPLETED',
         actorId: actor.userId,
-        reason: isStaff ? 'Ditandai selesai oleh staff' : 'Penerimaan dikonfirmasi oleh pelanggan',
+        reason: canManage
+          ? 'Ditandai selesai oleh staff'
+          : 'Penerimaan dikonfirmasi oleh pelanggan',
       });
 
       this.auditService.record({
@@ -266,6 +275,8 @@ export class DeliveryService {
       );
     }
 
+    this.assertAutoOrderRequiresAdmin(actor, order, 'melihat detail pesanan');
+
     return {
       order,
       history: this.orderRepo.listStatusHistory(order.id),
@@ -278,5 +289,22 @@ export class DeliveryService {
     this.permissionService.assertAllowedGuild(actor.guildId);
     const settings = this.settingsRepo.findByGuildId(actor.guildId as string);
     this.permissionService.assertAccess(actor, 'STAFF', settings);
+  }
+
+  private assertAutoOrderRequiresAdmin(
+    actor: ActorContext,
+    order: OrderRecord,
+    actionLabel: string,
+  ): void {
+    if (order.deliveryMode !== 'AUTO') {
+      return;
+    }
+    const settings = this.settingsRepo.findByGuildId(order.guildId);
+    if (!this.permissionService.hasAccess(actor, 'ADMIN', settings)) {
+      throw new AuthorizationError(
+        `Actor ${actor.userId} (non-ADMIN) cannot ${actionLabel} on AUTO order ${order.orderCode}`,
+        `Aksi **${actionLabel}** untuk produk kode otomatis (\`AUTO\`) khusus untuk **Admin / Owner TOKO ACIL** demi keamanan stok kode.`,
+      );
+    }
   }
 }

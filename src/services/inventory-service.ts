@@ -158,7 +158,7 @@ export class InventoryService {
   }
 
   public getStockOverview(actor: ActorContext): InventoryStockSummaryRow[] {
-    this.assertStaff(actor);
+    this.assertAdmin(actor);
     return this.inventoryRepo.listStockSummary();
   }
 
@@ -166,7 +166,7 @@ export class InventoryService {
     actor: ActorContext,
     productId: number,
   ): { product: ProductRecord; rows: InventoryStockSummaryRow[] } {
-    this.assertStaff(actor);
+    this.assertAdmin(actor);
     const product = this.catalogRepo.findProductById(productId);
     if (!product || product.deletedAt !== null) {
       throw new NotFoundError(
@@ -205,7 +205,7 @@ export class InventoryService {
   }
 
   /**
-   * Staff/Admin dispatches `quantity` codes from encrypted stock directly to a buyer (`/kirim-manual`).
+   * Admin/Owner dispatches `quantity` codes from encrypted stock directly to a buyer (`/kirim-manual`).
    * Plaintext codes are returned ONLY to the caller for DM delivery and never written to audit logs.
    */
   public dispatchManualStockCodes(
@@ -218,7 +218,7 @@ export class InventoryService {
       note?: string | null;
     },
   ): ClaimedStockCodesResult {
-    this.assertStaff(actor);
+    this.assertAdmin(actor);
     return this.claimCodesWithoutOrder(actor, {
       productId: input.productId,
       variantId: input.variantId ?? null,
@@ -317,7 +317,7 @@ export class InventoryService {
   }
 
   public fulfillNeedsStockOrder(actor: ActorContext, orderCode: string): FulfillNeedsStockResult {
-    this.assertStaff(actor);
+    this.assertAdmin(actor);
     const guildId = actor.guildId as string;
 
     return withTransaction(this.db, () => {
@@ -475,11 +475,5 @@ export class InventoryService {
     this.permissionService.assertAllowedGuild(actor.guildId);
     const settings = this.settingsRepo.findByGuildId(actor.guildId as string);
     this.permissionService.assertAccess(actor, 'ADMIN', settings);
-  }
-
-  private assertStaff(actor: ActorContext): void {
-    this.permissionService.assertAllowedGuild(actor.guildId);
-    const settings = this.settingsRepo.findByGuildId(actor.guildId as string);
-    this.permissionService.assertAccess(actor, 'STAFF', settings);
   }
 }

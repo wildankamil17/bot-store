@@ -41,7 +41,7 @@ function buildBulkStockModal(productId: number, productName: string): ModalBuild
 export const stokCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName('stok')
-    .setDescription('Lihat dan kelola stok kode/digital AUTO TOKO ACIL (Staff/Admin)')
+    .setDescription('Lihat dan kelola stok kode/digital AUTO TOKO ACIL (khusus Admin)')
     .addSubcommand((sub) =>
       sub.setName('lihat').setDescription('Lihat ringkasan jumlah stok per produk'),
     )

@@ -148,13 +148,22 @@ export class ReportRepository {
   public listOrders(params: {
     guildId: string;
     status?: OrderStatus;
+    deliveryMode?: 'AUTO' | 'MANUAL';
     limit?: number;
   }): OrderRecord[] {
     const safeLimit = Math.max(1, Math.min(25, Math.trunc(params.limit ?? 15)));
-    const whereClause = params.status ? 'WHERE guild_id = ? AND status = ?' : 'WHERE guild_id = ?';
-    const queryParams = params.status
-      ? [params.guildId, params.status, safeLimit]
-      : [params.guildId, safeLimit];
+    const conditions = ['guild_id = ?'];
+    const queryParams: Array<string | number> = [params.guildId];
+    if (params.status) {
+      conditions.push('status = ?');
+      queryParams.push(params.status);
+    }
+    if (params.deliveryMode) {
+      conditions.push('delivery_mode = ?');
+      queryParams.push(params.deliveryMode);
+    }
+    queryParams.push(safeLimit);
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
     const rows = this.db
       .prepare(

@@ -24,8 +24,10 @@ export function buildTicketPermissionOverwrites(params: {
   customerDiscordId: string;
   staffRoleId: string;
   adminRoleId: string;
+  includeStaffRole?: boolean;
 }): OverwriteResolvable[] {
-  return [
+  const includeStaff = params.includeStaffRole ?? true;
+  const overwrites: OverwriteResolvable[] = [
     {
       id: params.guildId,
       deny: [PermissionsBitField.Flags.ViewChannel],
@@ -39,7 +41,10 @@ export function buildTicketPermissionOverwrites(params: {
         PermissionsBitField.Flags.AttachFiles,
       ],
     },
-    {
+  ];
+
+  if (includeStaff) {
+    overwrites.push({
       id: params.staffRoleId,
       allow: [
         PermissionsBitField.Flags.ViewChannel,
@@ -47,7 +52,16 @@ export function buildTicketPermissionOverwrites(params: {
         PermissionsBitField.Flags.ReadMessageHistory,
         PermissionsBitField.Flags.AttachFiles,
       ],
-    },
+    });
+  } else if (params.staffRoleId !== params.adminRoleId) {
+    // Explicitly deny STAFF (Partner) from seeing AUTO secret-code ticket channels.
+    overwrites.push({
+      id: params.staffRoleId,
+      deny: [PermissionsBitField.Flags.ViewChannel],
+    });
+  }
+
+  overwrites.push(
     {
       id: params.adminRoleId,
       allow: [
@@ -70,7 +84,9 @@ export function buildTicketPermissionOverwrites(params: {
         PermissionsBitField.Flags.ManageRoles,
       ],
     },
-  ];
+  );
+
+  return overwrites;
 }
 
 export class DiscordTicketChannelAdapter implements TicketChannelAdapter {
@@ -95,6 +111,7 @@ export class DiscordTicketChannelAdapter implements TicketChannelAdapter {
       customerDiscordId: params.customerDiscordId,
       staffRoleId: params.staffRoleId,
       adminRoleId: params.adminRoleId,
+      includeStaffRole: params.includeStaffRole,
     });
 
     const channel = await guild.channels.create({
@@ -107,9 +124,12 @@ export class DiscordTicketChannelAdapter implements TicketChannelAdapter {
 
     const welcomeEmbed = buildTicketWelcomeEmbed(params.order, params.brandColorHex);
     const welcomeFiles = decorateEmbedWithBrand(welcomeEmbed, { logo: true, banner: 'main' });
+    const handlerMention = params.includeStaffRole
+      ? `<@&${params.staffRoleId}>`
+      : `<@&${params.adminRoleId}>`;
 
     await channel.send({
-      content: `<@${params.customerDiscordId}> <@&${params.staffRoleId}>`,
+      content: `<@${params.customerDiscordId}> ${handlerMention}`,
       embeds: [welcomeEmbed],
       files: welcomeFiles,
       components: buildTicketActionRows(params.order.id),

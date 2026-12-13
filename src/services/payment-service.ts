@@ -245,8 +245,11 @@ export class PaymentService {
         throw new NotFoundError(`Order ${orderId} not found`, 'Pesanan tidak ditemukan.');
       }
 
-      const isStaff = this.permissionService.hasAccess(actor, 'STAFF', settings);
-      if (order.customerDiscordId !== actor.userId && !isStaff) {
+      const canManage =
+        order.deliveryMode === 'AUTO'
+          ? this.permissionService.hasAccess(actor, 'ADMIN', settings)
+          : this.permissionService.hasAccess(actor, 'STAFF', settings);
+      if (order.customerDiscordId !== actor.userId && !canManage) {
         throw new AuthorizationError(
           `Actor ${actor.userId} cannot select payment method for order ${order.orderCode}`,
           'Anda hanya dapat memilih metode pembayaran untuk pesanan Anda sendiri.',
@@ -387,6 +390,8 @@ export class PaymentService {
         );
       }
 
+      this.assertAutoOrderRequiresAdmin(actor, order, 'menolak pembayaran');
+
       const pendingSubmission = this.paymentRepo.findLatestPendingSubmission(order.id);
       if (!pendingSubmission) {
         throw new ValidationError(
@@ -446,6 +451,8 @@ export class PaymentService {
           `Pembayaran untuk pesanan \`${order.orderCode}\` tidak dapat disetujui karena status saat ini bukan **Bukti Dikirim** (mungkin sudah disetujui atau ditolak sebelumnya).`,
         );
       }
+
+      this.assertAutoOrderRequiresAdmin(actor, order, 'menyetujui pembayaran');
 
       const pendingSubmission = this.paymentRepo.findLatestPendingSubmission(order.id);
       if (!pendingSubmission) {
@@ -646,5 +653,22 @@ export class PaymentService {
     this.permissionService.assertAllowedGuild(actor.guildId);
     const settings = this.settingsRepo.findByGuildId(actor.guildId as string);
     this.permissionService.assertAccess(actor, 'STAFF', settings);
+  }
+
+  private assertAutoOrderRequiresAdmin(
+    actor: ActorContext,
+    order: OrderRecord,
+    actionLabel: string,
+  ): void {
+    if (order.deliveryMode !== 'AUTO') {
+      return;
+    }
+    const settings = this.settingsRepo.findByGuildId(order.guildId);
+    if (!this.permissionService.hasAccess(actor, 'ADMIN', settings)) {
+      throw new AuthorizationError(
+        `Actor ${actor.userId} (non-ADMIN) cannot ${actionLabel} on AUTO order ${order.orderCode}`,
+        `Aksi **${actionLabel}** untuk produk kode otomatis (\`AUTO\`) khusus untuk **Admin / Owner TOKO ACIL** demi keamanan stok kode.`,
+      );
+    }
   }
 }

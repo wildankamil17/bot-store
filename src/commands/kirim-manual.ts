@@ -26,7 +26,7 @@ export function createKirimManualCommand(settingsRepo: GuildSettingsRepository):
     data: new SlashCommandBuilder()
       .setName('kirim-manual')
       .setDescription(
-        'Ambil kode dari stok dan kirim langsung ke DM pembeli secara instan (Staff/Admin)',
+        'Ambil kode dari stok dan kirim langsung ke DM pembeli secara instan (khusus Admin)',
       )
       .addUserOption((opt) =>
         opt

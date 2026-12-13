@@ -10,7 +10,7 @@ import type { SlashCommand } from './types.js';
 export const cekStokCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName('cek-stok')
-    .setDescription('Cek jumlah stok produk kode TOKO ACIL secara instan (Staff/Admin)')
+    .setDescription('Cek jumlah stok produk kode TOKO ACIL secara instan (khusus Admin)')
     .addIntegerOption((opt) =>
       opt
         .setName('produk')
