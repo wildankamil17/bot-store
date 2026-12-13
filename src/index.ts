@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
@@ -78,10 +79,25 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-const isMainModule =
-  process.argv[1] !== undefined &&
-  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+function canonicalPath(filePath: string): string {
+  const resolved = resolve(filePath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
 
-if (isMainModule) {
-  void bootstrap();
+const currentFilePath = canonicalPath(fileURLToPath(import.meta.url));
+const isDirectEntry =
+  process.argv[1] !== undefined && canonicalPath(process.argv[1]) === currentFilePath;
+const isPm2Entry =
+  process.env.pm_exec_path !== undefined &&
+  canonicalPath(process.env.pm_exec_path) === currentFilePath;
+
+if (isDirectEntry || isPm2Entry) {
+  void bootstrap().catch((error: unknown) => {
+    console.error('Fatal error during TOKO ACIL bot bootstrap:', error);
+    process.exit(1);
+  });
 }
