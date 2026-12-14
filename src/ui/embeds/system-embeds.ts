@@ -1,4 +1,5 @@
 import type { EmbedBuilder } from 'discord.js';
+import type { StoreInfoChannelEntry } from '../../modules/ai/ai-cs-responder.js';
 import type { VipTierConfig } from '../../modules/loyalty/vip-tiers.js';
 import type { SalesFeedConfig } from '../../modules/orders/receipt-and-feed.js';
 import type { GuildSettings } from '../../repositories/guild-settings-repository.js';
@@ -60,7 +61,12 @@ export function buildSetupSuccessEmbed(settings: GuildSettings): EmbedBuilder {
 export function buildConfigEmbed(
   summary: GuildConfigSummary,
   vipTiers: readonly VipTierConfig[] = [],
-  aiCsStatus?: { aiEnabled: boolean; modelName: string; dedicatedChannelId: string | null },
+  aiCsStatus?: {
+    aiEnabled: boolean;
+    modelName: string;
+    dedicatedChannelId: string | null;
+    storeInfoChannels?: readonly StoreInfoChannelEntry[];
+  },
   salesFeed?: SalesFeedConfig,
 ): EmbedBuilder {
   const settings = summary.settings;
@@ -123,6 +129,13 @@ export function buildConfigEmbed(
             ? `**Aktif** (\`${aiCsStatus.modelName}\`)`
             : '**Mode FAQ Lokal** (`GEMINI_API_KEY` opsional di `.env`)'
         }${aiCsStatus?.dedicatedChannelId ? ` • Channel CS: <#${aiCsStatus.dedicatedChannelId}>` : ' • Trigger: `@mention` bot'}`,
+        `• Store Information AI CS: ${
+          aiCsStatus?.storeInfoChannels && aiCsStatus.storeInfoChannels.length > 0
+            ? aiCsStatus.storeInfoChannels
+                .map((entry) => `**${entry.label}** (<#${entry.channelId}>)`)
+                .join(' • ')
+            : 'Belum diatur (`ROBUX_VILOG_CHANNEL_ID`, `ROBUX_VISEND_CHANNEL_ID`, `GIFT_ITEM_GAME_CHANNEL_ID`, `LIMITED_ITEM_CHANNEL_ID`, `REDFINGER_CHANNEL_ID` di `.env`)'
+        }`,
         `• Live Feed Terjual (\`SALES_FEED_CHANNEL_ID\`): ${
           salesFeed?.channelId
             ? `<#${salesFeed.channelId}> _(${salesFeed.anonymizeBuyer ? 'Buyer Anonim' : 'Tampilkan Buyer'})_`

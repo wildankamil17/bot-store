@@ -12,7 +12,7 @@ import { createRekberHandlers } from './interactions/handlers/rekber-handlers.js
 import { createStoreComponentHandlers } from './interactions/handlers/store-handlers.js';
 import { createStorefrontHandlers } from './interactions/handlers/storefront-handlers.js';
 import { InteractionRouter } from './interactions/router.js';
-import { AiCsResponder } from './modules/ai/ai-cs-responder.js';
+import { AiCsResponder, resolveStoreInfoChannels } from './modules/ai/ai-cs-responder.js';
 import { HttpGeminiCsAdapter, type AiCsModelAdapter } from './modules/ai/gemini-cs-adapter.js';
 import { ServerBoosterHandler } from './modules/community/booster-handler.js';
 import { WelcomeMemberHandler, parseRoleIdList } from './modules/community/welcome-handler.js';
@@ -326,6 +326,7 @@ export function createBotApplication(
     logger,
     targetGuildId: env.DISCORD_GUILD_ID,
     aiCsChannelId: env.AI_CS_CHANNEL_ID,
+    storeInfoChannels: resolveStoreInfoChannels(env),
     cooldownSeconds: env.AI_CS_COOLDOWN_SECONDS,
   });
 

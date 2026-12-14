@@ -146,6 +146,12 @@ export const botEnvSchema = databaseEnvSchema.extend({
     emptyToUndefined,
     z.coerce.number().int().min(3).max(120).optional(),
   ),
+  // Store Information channels shown automatically on AI CS replies (optional)
+  ROBUX_VILOG_CHANNEL_ID: optionalDiscordSnowflake,
+  ROBUX_VISEND_CHANNEL_ID: optionalDiscordSnowflake,
+  GIFT_ITEM_GAME_CHANNEL_ID: optionalDiscordSnowflake,
+  LIMITED_ITEM_CHANNEL_ID: optionalDiscordSnowflake,
+  REDFINGER_CHANNEL_ID: optionalDiscordSnowflake,
   // Live Sales Feed ("Baru Saja Terjual!") via .env (optional)
   SALES_FEED_CHANNEL_ID: optionalDiscordSnowflake,
   SALES_FEED_ANONYMIZE: optionalBooleanDefaultTrue,

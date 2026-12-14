@@ -1,4 +1,10 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Message } from 'discord.js';
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  type Message,
+} from 'discord.js';
 import type { Logger } from 'pino';
 import { buildCustomId } from '../../interactions/custom-id.js';
 import type {
@@ -9,8 +15,113 @@ import type { OrderRepository } from '../../repositories/order-repository.js';
 import type { CatalogService } from '../../services/catalog-service.js';
 import type { PaymentService } from '../../services/payment-service.js';
 import type { ActorContext } from '../../services/permission-service.js';
-import { STORE_BRAND, formatIdr } from '../../utils/format.js';
+import { STORE_BRAND, formatIdr, hexColorToInt } from '../../utils/format.js';
 import type { AiCsModelAdapter } from './gemini-cs-adapter.js';
+
+export type StoreInfoChannelKey =
+  'ROBUX_VILOG' | 'ROBUX_VISEND' | 'GIFT_ITEM_GAME' | 'LIMITED_ITEM' | 'REDFINGER';
+
+export type StoreInfoChannelEnvKey =
+  | 'ROBUX_VILOG_CHANNEL_ID'
+  | 'ROBUX_VISEND_CHANNEL_ID'
+  | 'GIFT_ITEM_GAME_CHANNEL_ID'
+  | 'LIMITED_ITEM_CHANNEL_ID'
+  | 'REDFINGER_CHANNEL_ID';
+
+export interface StoreInfoChannelEntry {
+  key: StoreInfoChannelKey;
+  label: string;
+  envKey: StoreInfoChannelEnvKey;
+  channelId: string;
+}
+
+export interface StoreInfoChannelsEnv {
+  ROBUX_VILOG_CHANNEL_ID?: string;
+  ROBUX_VISEND_CHANNEL_ID?: string;
+  GIFT_ITEM_GAME_CHANNEL_ID?: string;
+  LIMITED_ITEM_CHANNEL_ID?: string;
+  REDFINGER_CHANNEL_ID?: string;
+}
+
+const STORE_INFO_CHANNEL_DEFINITIONS: readonly {
+  key: StoreInfoChannelKey;
+  label: string;
+  envKey: StoreInfoChannelEnvKey;
+}[] = [
+  { key: 'ROBUX_VILOG', label: 'ROBUX VILOG', envKey: 'ROBUX_VILOG_CHANNEL_ID' },
+  { key: 'ROBUX_VISEND', label: 'ROBUX VISEND', envKey: 'ROBUX_VISEND_CHANNEL_ID' },
+  { key: 'GIFT_ITEM_GAME', label: 'GIFT ITEM GAME', envKey: 'GIFT_ITEM_GAME_CHANNEL_ID' },
+  { key: 'LIMITED_ITEM', label: 'LIMITED ITEM', envKey: 'LIMITED_ITEM_CHANNEL_ID' },
+  { key: 'REDFINGER', label: 'REDFINGER', envKey: 'REDFINGER_CHANNEL_ID' },
+];
+
+const storeInfoWibPartsFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+export function formatStoreInfoTimestampWib(date: Date = new Date()): string {
+  const parts = storeInfoWibPartsFormatter.formatToParts(date);
+  const byType = new Map(parts.map((part) => [part.type, part.value]));
+  const day = byType.get('day') ?? '01';
+  const month = byType.get('month') ?? '01';
+  const year = byType.get('year') ?? '2026';
+  const rawHour = byType.get('hour') ?? '00';
+  const hour = rawHour === '24' ? '00' : rawHour;
+  const minute = byType.get('minute') ?? '00';
+  return `${day}/${month}/${year} ${hour}:${minute} WIB`;
+}
+
+export function resolveStoreInfoChannels(env: StoreInfoChannelsEnv): StoreInfoChannelEntry[] {
+  const resolved: StoreInfoChannelEntry[] = [];
+  for (const def of STORE_INFO_CHANNEL_DEFINITIONS) {
+    const channelId = env[def.envKey]?.trim();
+    if (channelId) {
+      resolved.push({
+        key: def.key,
+        label: def.label,
+        envKey: def.envKey,
+        channelId,
+      });
+    }
+  }
+  return resolved;
+}
+
+export function buildStoreInformationEmbed(params: {
+  channels: readonly StoreInfoChannelEntry[];
+  brandColorHex?: string | null;
+  now?: Date;
+}): EmbedBuilder | null {
+  if (params.channels.length === 0) {
+    return null;
+  }
+
+  const lines = params.channels.map((entry, index) => {
+    const branch =
+      params.channels.length === 1
+        ? '└'
+        : index === 0
+          ? '┌'
+          : index === params.channels.length - 1
+            ? '└'
+            : '├';
+    return `${branch} : ${entry.label} <#${entry.channelId}>`;
+  });
+
+  return new EmbedBuilder()
+    .setColor(hexColorToInt(params.brandColorHex))
+    .setTitle('📍 Store Information!')
+    .setDescription(lines.join('\n'))
+    .setFooter({
+      text: `${STORE_BRAND.name} • ${formatStoreInfoTimestampWib(params.now)}`,
+    });
+}
 
 export interface AiCsMessageLike {
   id: string;
@@ -34,6 +145,7 @@ interface StoreGroundContext {
   hours: string;
   productLines: string[];
   paymentLabels: string[];
+  storeInfoChannels: readonly StoreInfoChannelEntry[];
 }
 
 function buildQuickActionRow(): ActionRowBuilder<ButtonBuilder> {
@@ -49,6 +161,38 @@ function buildQuickActionRow(): ActionRowBuilder<ButtonBuilder> {
   );
 }
 
+function matchStoreInfoChannelsForQuestion(
+  question: string,
+  channels: readonly StoreInfoChannelEntry[],
+): StoreInfoChannelEntry[] {
+  if (channels.length === 0) {
+    return [];
+  }
+
+  const matchedKeys = new Set<StoreInfoChannelKey>();
+  if (/\bvilog\b/i.test(question)) {
+    matchedKeys.add('ROBUX_VILOG');
+  }
+  if (/\bvisend\b/i.test(question)) {
+    matchedKeys.add('ROBUX_VISEND');
+  }
+  if (/\brobux\b/i.test(question) && matchedKeys.size === 0) {
+    matchedKeys.add('ROBUX_VILOG');
+    matchedKeys.add('ROBUX_VISEND');
+  }
+  if (/(gift\s*item|\bgig\b|gamepass)/i.test(question)) {
+    matchedKeys.add('GIFT_ITEM_GAME');
+  }
+  if (/\blimited\b/i.test(question)) {
+    matchedKeys.add('LIMITED_ITEM');
+  }
+  if (/(red\s*finger|\brf\b)/i.test(question)) {
+    matchedKeys.add('REDFINGER');
+  }
+
+  return channels.filter((entry) => matchedKeys.has(entry.key));
+}
+
 export function buildLocalFaqReply(question: string, ctx: StoreGroundContext): string {
   const q = question.toLowerCase();
   const orderChannelHint = ctx.settings?.shopChannelId
@@ -57,6 +201,14 @@ export function buildLocalFaqReply(question: string, ctx: StoreGroundContext): s
   const vouchChannelHint = ctx.settings?.vouchChannelId
     ? `<#${ctx.settings.vouchChannelId}>`
     : 'channel Vouch';
+
+  const matchedChannels = matchStoreInfoChannelsForQuestion(q, ctx.storeInfoChannels);
+  if (matchedChannels.length > 0) {
+    const channelHints = matchedChannels
+      .map((entry) => `**${entry.label}** di <#${entry.channelId}>`)
+      .join(', ');
+    return `Untuk informasi & pemesanan ${channelHints}, kamu bisa langsung cek channel tersebut atau lihat daftar lengkapnya di **Store Information** di bawah ya!`;
+  }
 
   if (/(cara\s*(order|beli|pesan)|gimana\s*(order|beli|pesan)|mau\s*(order|beli|pesan))/i.test(q)) {
     return [
@@ -108,6 +260,13 @@ function buildAiSystemPrompt(ctx: StoreGroundContext): string {
       : '(Belum ada produk aktif)';
   const paymentSummary =
     ctx.paymentLabels.length > 0 ? ctx.paymentLabels.join(', ') : '(Belum diatur)';
+  const storeInfoChannelSummary =
+    ctx.storeInfoChannels.length > 0
+      ? [
+          '- Channel Store Information (Order & Info Per Kategori):',
+          ...ctx.storeInfoChannels.map((entry) => `  • ${entry.label}: <#${entry.channelId}>`),
+        ].join('\n')
+      : null;
 
   return [
     `Kamu adalah CS ramah dari toko Discord "${STORE_BRAND.name}" (${STORE_BRAND.footerText}).`,
@@ -121,14 +280,16 @@ function buildAiSystemPrompt(ctx: StoreGroundContext): string {
     ctx.settings?.vouchChannelId
       ? `- Channel Testimoni/Vouch: <#${ctx.settings.vouchChannelId}>`
       : null,
+    storeInfoChannelSummary,
     '- Daftar Produk & Harga IDR:',
     productSummary,
     '',
     'ATURAN KETAT:',
-    '1. Jawab HANYA berdasarkan data di atas. Jika produk/harga tidak ada di daftar, bilang jujur belum tersedia dan sarankan klik Buka Support.',
-    '2. Cara order: pilih produk di panel Order / tombol "Order Sekarang" -> bot buka ticket privat -> transfer -> kirim foto bukti transfer langsung di ticket.',
-    '3. TOKO ACIL TIDAK PERNAH meminta password, cookie .ROBLOSECURITY, email, atau kode OTP/2FA.',
-    '4. Jangan pernah menjanjikan diskon manual, approve pembayaran, atau refund — untuk komplain/kendala arahkan klik tombol "Buka Support".',
+    '1. Jawab HANYA berdasarkan data di atas. Jika produk/harga tidak ada di daftar, bilang jujur belum tersedia dan sarankan klik Buka Support atau arahkan ke channel Store Information yang relevan jika tersedia.',
+    '2. Jika calon pembeli bertanya tentang kategori yang punya channel di Store Information (misalnya ROBUX VILOG, ROBUX VISEND, GIFT ITEM GAME, LIMITED ITEM, REDFINGER), sebutkan channel terkaitnya (`<#channelId>`) agar pembeli mudah langsung cek.',
+    '3. Cara order: pilih produk di panel Order / tombol "Order Sekarang" atau masuk ke channel kategori di Store Information -> bot buka ticket privat -> transfer -> kirim foto bukti transfer langsung di ticket.',
+    '4. TOKO ACIL TIDAK PERNAH meminta password, cookie .ROBLOSECURITY, email, atau kode OTP/2FA (kecuali informasi resmi yang hanya ditangani langsung di dalam ticket privat sesuai layanan).',
+    '5. Jangan pernah menjanjikan diskon manual, approve pembayaran, atau refund — untuk komplain/kendala arahkan klik tombol "Buka Support".',
   ]
     .filter((line): line is string => line !== null)
     .join('\n');
@@ -143,6 +304,7 @@ export class AiCsResponder {
   private readonly logger: Logger;
   private readonly targetGuildId: string;
   private readonly aiCsChannelId: string | null;
+  private readonly storeInfoChannels: readonly StoreInfoChannelEntry[];
   private readonly cooldownMs: number;
   private readonly lastReplyByUser = new Map<string, number>();
 
@@ -155,6 +317,7 @@ export class AiCsResponder {
     logger: Logger;
     targetGuildId: string;
     aiCsChannelId?: string | null;
+    storeInfoChannels?: readonly StoreInfoChannelEntry[];
     cooldownSeconds?: number;
   }) {
     this.adapter = params.adapter;
@@ -165,6 +328,7 @@ export class AiCsResponder {
     this.logger = params.logger;
     this.targetGuildId = params.targetGuildId;
     this.aiCsChannelId = params.aiCsChannelId?.trim() || null;
+    this.storeInfoChannels = params.storeInfoChannels ?? [];
     this.cooldownMs = (params.cooldownSeconds ?? 10) * 1000;
   }
 
@@ -172,11 +336,13 @@ export class AiCsResponder {
     aiEnabled: boolean;
     modelName: string;
     dedicatedChannelId: string | null;
+    storeInfoChannels: readonly StoreInfoChannelEntry[];
   } {
     return {
       aiEnabled: this.adapter.isConfigured,
       modelName: this.adapter.modelName,
       dedicatedChannelId: this.aiCsChannelId,
+      storeInfoChannels: this.storeInfoChannels,
     };
   }
 
@@ -245,8 +411,14 @@ export class AiCsResponder {
       replyText = buildLocalFaqReply(questionForReply, storeCtx);
     }
 
+    const storeInfoEmbed = buildStoreInformationEmbed({
+      channels: this.storeInfoChannels,
+      brandColorHex: storeCtx.settings?.brandColorHex,
+    });
+
     await message.reply({
       content: replyText,
+      ...(storeInfoEmbed ? { embeds: [storeInfoEmbed] } : {}),
       components: [buildQuickActionRow()],
       allowedMentions: { repliedUser: true, parse: [] },
     });
@@ -287,6 +459,7 @@ export class AiCsResponder {
       hours: settings?.operationalHoursText?.trim() || 'Setiap hari • 08:00 - 23:00 WIB',
       productLines,
       paymentLabels: methods.map((m) => m.label),
+      storeInfoChannels: this.storeInfoChannels,
     };
   }
 }
