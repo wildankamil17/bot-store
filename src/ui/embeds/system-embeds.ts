@@ -124,11 +124,7 @@ export function buildConfigEmbed(
             ? vipTiers.map((t) => `**${t.name}** (≥ ${formatIdr(t.minSpentIdr)})`).join(' → ')
             : 'Belum diatur (`VIP_TIERS` di `.env`)'
         }`,
-        `• AI CS Auto-Jawab: ${
-          aiCsStatus?.aiEnabled
-            ? `**Aktif** (\`${aiCsStatus.modelName}\`)`
-            : '**Mode FAQ Lokal** (`GEMINI_API_KEY` opsional di `.env`)'
-        }${aiCsStatus?.dedicatedChannelId ? ` • Channel CS: <#${aiCsStatus.dedicatedChannelId}>` : ' • Trigger: `@mention` bot'}`,
+        `• CS Store Information: **Mode Sticky (Hanya Embed, Anti-Spam)**${aiCsStatus?.dedicatedChannelId ? ` • Channel CS: <#${aiCsStatus.dedicatedChannelId}>` : ' • Trigger: `@mention` bot'}`,
         `• Store Information AI CS: ${
           aiCsStatus?.storeInfoChannels && aiCsStatus.storeInfoChannels.length > 0
             ? aiCsStatus.storeInfoChannels

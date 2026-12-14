@@ -323,6 +323,7 @@ export function createBotApplication(
     orderRepo,
     catalogService,
     paymentService,
+    customOrderPanelRepo,
     logger,
     targetGuildId: env.DISCORD_GUILD_ID,
     aiCsChannelId: env.AI_CS_CHANNEL_ID,
