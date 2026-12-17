@@ -6,7 +6,14 @@ import type {
   SupportTicketRecord,
   SupportTicketRepository,
 } from '../repositories/support-ticket-repository.js';
-import { AppError, AuthorizationError, NotFoundError, ValidationError } from '../utils/errors.js';
+import type { TicketClaimStatRow } from '../repositories/ticket-repository.js';
+import {
+  AppError,
+  AuthorizationError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../utils/errors.js';
 import type { AuditService } from './audit-service.js';
 import type { ActorContext, PermissionService } from './permission-service.js';
 
@@ -55,6 +62,17 @@ function formatSupportTicketCode(
     return `sup-${userSlug}-${duplicateSuffix}`;
   }
   return `sup-${userSlug}`;
+}
+
+export interface ClaimSupportTicketResult {
+  ticket: SupportTicketRecord;
+  previousClaimedBy: string | null;
+  takenOver: boolean;
+}
+
+export interface UnclaimSupportTicketResult {
+  ticket: SupportTicketRecord;
+  previousClaimedBy: string;
 }
 
 export class SupportTicketService {
@@ -187,6 +205,170 @@ export class SupportTicketService {
     );
 
     return { ticket: saved, created: true };
+  }
+
+  public claimSupportTicket(
+    actor: ActorContext,
+    supportTicketId: number,
+  ): ClaimSupportTicketResult {
+    this.permissionService.assertAllowedGuild(actor.guildId);
+    const guildId = actor.guildId as string;
+    const settings = this.settingsRepo.findByGuildId(guildId);
+    this.permissionService.assertAccess(actor, 'STAFF', settings);
+
+    const isAdmin = this.permissionService.hasAccess(actor, 'ADMIN', settings);
+
+    return withTransaction(this.db, () => {
+      const ticket = this.supportRepo.findById(supportTicketId);
+      if (!ticket || ticket.guildId !== guildId) {
+        throw new NotFoundError(
+          `Support ticket ${supportTicketId} not found`,
+          'Ticket support tidak ditemukan.',
+        );
+      }
+
+      if (ticket.status !== 'OPEN') {
+        throw new ValidationError(
+          `Support ticket ${ticket.ticketCode} is not open`,
+          'Hanya ticket support berstatus **OPEN** yang dapat di-claim.',
+        );
+      }
+
+      if (ticket.claimedBy === actor.userId) {
+        throw new ConflictError(
+          `Support ticket ${ticket.ticketCode} is already claimed by ${actor.userId}`,
+          'Ticket support ini sudah sedang kamu tangani.',
+        );
+      }
+
+      const previousClaimedBy = ticket.claimedBy;
+      const takenOver = previousClaimedBy !== null;
+      if (takenOver && !isAdmin) {
+        throw new ConflictError(
+          `Support ticket ${ticket.ticketCode} is already claimed by ${previousClaimedBy}`,
+          `Ticket support ini sedang ditangani oleh <@${previousClaimedBy}>. Minta mereka klik **Lepas Klaim** atau minta Admin untuk ambil alih.`,
+        );
+      }
+
+      const updated = this.supportRepo.claimTicket(ticket.id, actor.userId);
+      this.auditService.record({
+        actorId: actor.userId,
+        action: takenOver ? 'SUPPORT_TICKET_CLAIM_TAKEN_OVER' : 'SUPPORT_TICKET_CLAIMED',
+        entityType: 'support_ticket',
+        entityId: String(updated.id),
+        metadata: {
+          ticketCode: updated.ticketCode,
+          channelId: updated.channelId,
+          previousClaimedBy,
+        },
+      });
+
+      return {
+        ticket: updated,
+        previousClaimedBy,
+        takenOver,
+      };
+    });
+  }
+
+  public unclaimSupportTicket(
+    actor: ActorContext,
+    supportTicketId: number,
+  ): UnclaimSupportTicketResult {
+    this.permissionService.assertAllowedGuild(actor.guildId);
+    const guildId = actor.guildId as string;
+    const settings = this.settingsRepo.findByGuildId(guildId);
+    this.permissionService.assertAccess(actor, 'STAFF', settings);
+
+    const isAdmin = this.permissionService.hasAccess(actor, 'ADMIN', settings);
+
+    return withTransaction(this.db, () => {
+      const ticket = this.supportRepo.findById(supportTicketId);
+      if (!ticket || ticket.guildId !== guildId) {
+        throw new NotFoundError(
+          `Support ticket ${supportTicketId} not found`,
+          'Ticket support tidak ditemukan.',
+        );
+      }
+
+      if (ticket.status !== 'OPEN') {
+        throw new ValidationError(
+          `Support ticket ${ticket.ticketCode} is not open`,
+          'Hanya ticket support berstatus **OPEN** yang dapat dilepas klaimnya.',
+        );
+      }
+
+      if (!ticket.claimedBy) {
+        throw new ValidationError(
+          `Support ticket ${ticket.ticketCode} is not currently claimed`,
+          'Ticket support ini belum di-claim oleh staff mana pun.',
+        );
+      }
+
+      if (ticket.claimedBy !== actor.userId && !isAdmin) {
+        throw new AuthorizationError(
+          `Actor ${actor.userId} cannot unclaim support ticket owned by ${ticket.claimedBy}`,
+          `Hanya <@${ticket.claimedBy}> atau **Admin / Owner** yang dapat melepas klaim ticket support ini.`,
+        );
+      }
+
+      const previousClaimedBy = ticket.claimedBy;
+      const updated = this.supportRepo.unclaimTicket(ticket.id);
+
+      this.auditService.record({
+        actorId: actor.userId,
+        action: 'SUPPORT_TICKET_UNCLAIMED',
+        entityType: 'support_ticket',
+        entityId: String(updated.id),
+        metadata: {
+          ticketCode: updated.ticketCode,
+          channelId: updated.channelId,
+          previousClaimedBy,
+        },
+      });
+
+      return {
+        ticket: updated,
+        previousClaimedBy,
+      };
+    });
+  }
+
+  public findOpenSupportTicketByChannelId(
+    actor: ActorContext,
+    channelId: string,
+  ): SupportTicketRecord | null {
+    this.permissionService.assertAllowedGuild(actor.guildId);
+    const guildId = actor.guildId as string;
+
+    const ticket = this.supportRepo.findByChannelId(channelId);
+    if (!ticket || ticket.guildId !== guildId || ticket.status !== 'OPEN') {
+      return null;
+    }
+    return ticket;
+  }
+
+  public listOpenSupportTicketQueue(actor: ActorContext, limit = 25): SupportTicketRecord[] {
+    this.permissionService.assertAllowedGuild(actor.guildId);
+    const guildId = actor.guildId as string;
+    const settings = this.settingsRepo.findByGuildId(guildId);
+    this.permissionService.assertAccess(actor, 'STAFF', settings);
+
+    return this.supportRepo.listOpenByGuild(guildId, limit);
+  }
+
+  public listSupportTicketClaimStats(actor: ActorContext, days?: number): TicketClaimStatRow[] {
+    this.permissionService.assertAllowedGuild(actor.guildId);
+    const guildId = actor.guildId as string;
+    const settings = this.settingsRepo.findByGuildId(guildId);
+    this.permissionService.assertAccess(actor, 'STAFF', settings);
+
+    const sinceIsoUtc =
+      days !== undefined
+        ? new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+        : undefined;
+
+    return this.supportRepo.listClaimStats(guildId, sinceIsoUtc);
   }
 
   public async closeSupportTicket(

@@ -222,7 +222,7 @@ export function buildCheckoutPreviewEmbed(
 export function buildOrderDetailEmbed(
   order: OrderRecord,
   brandColorHex?: string | null,
-  options: { insideTicket?: boolean } = {},
+  options: { insideTicket?: boolean; claimedByDiscordId?: string | null } = {},
 ): EmbedBuilder {
   const totalDisplay =
     order.totalPrice > 0 ? formatIdr(order.totalPrice) : 'Sesuai Pricelist (Konfirmasi Staff)';
@@ -242,6 +242,11 @@ export function buildOrderDetailEmbed(
     `${GUILD_EMOJIS.payments.tag} **Total:** **${totalDisplay}**`,
     modeDisplay,
     `${GUILD_EMOJIS.member.tag} **Buyer:** <@${order.customerDiscordId}>`,
+    options.insideTicket
+      ? `${GUILD_EMOJIS.shield.tag} **Ditangani Oleh:** ${
+          options.claimedByDiscordId ? `<@${options.claimedByDiscordId}>` : '_Belum di-claim staff_'
+        }`
+      : null,
     !options.insideTicket && order.ticketChannelId
       ? `${GUILD_EMOJIS.ticket.tag} **Ticket:** <#${order.ticketChannelId}>`
       : null,
@@ -258,13 +263,17 @@ export function buildOrderDetailEmbed(
 export function buildTicketWelcomeEmbed(
   order: OrderRecord,
   brandColorHex?: string | null,
+  options: { claimedByDiscordId?: string | null } = {},
 ): EmbedBuilder {
   const finishLine =
     order.deliveryMode === 'AUTO'
       ? `${GUILD_EMOJIS.bot.tag} Kode & struk resmi langsung dikirim otomatis ke **DM** setelah di-approve`
       : `${GUILD_EMOJIS.verified.tag} Staff langsung proses pesananmu setelah di-approve`;
 
-  return buildOrderDetailEmbed(order, brandColorHex, { insideTicket: true }).addFields({
+  return buildOrderDetailEmbed(order, brandColorHex, {
+    insideTicket: true,
+    claimedByDiscordId: options.claimedByDiscordId,
+  }).addFields({
     name: 'Cara Bayar Cepat',
     value: [
       `${GUILD_EMOJIS.creditCard.tag} Klik **Pilih Metode Bayar** di bawah`,

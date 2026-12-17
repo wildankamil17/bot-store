@@ -174,7 +174,10 @@ export function buildCheckoutConfirmRows(params: {
   return [new ActionRowBuilder<ButtonBuilder>().addComponents(confirmBtn, cancelBtn)];
 }
 
-export function buildTicketActionRows(orderId: number): Array<ActionRowBuilder<ButtonBuilder>> {
+export function buildTicketActionRows(
+  orderId: number,
+  options: { claimedByDiscordId?: string | null } = {},
+): Array<ActionRowBuilder<ButtonBuilder>> {
   const choosePaymentBtn = new ButtonBuilder()
     .setCustomId(
       buildCustomId({
@@ -208,13 +211,62 @@ export function buildTicketActionRows(orderId: number): Array<ActionRowBuilder<B
       }),
     )
     .setLabel('Tutup Ticket (Staff)')
-    .setEmoji(GUILD_EMOJIS.shield.button)
+    .setEmoji(GUILD_EMOJIS.ticket.button)
     .setStyle(ButtonStyle.Secondary);
+
+  if (options.claimedByDiscordId) {
+    const unclaimBtn = new ButtonBuilder()
+      .setCustomId(
+        buildCustomId({
+          domain: 'ticket',
+          action: 'unclaim',
+          entityId: String(orderId),
+        }),
+      )
+      .setLabel('Lepas Klaim')
+      .setEmoji(GUILD_EMOJIS.refresh.button)
+      .setStyle(ButtonStyle.Secondary);
+
+    const takeoverBtn = new ButtonBuilder()
+      .setCustomId(
+        buildCustomId({
+          domain: 'ticket',
+          action: 'claim',
+          entityId: String(orderId),
+        }),
+      )
+      .setLabel('Ambil Alih')
+      .setEmoji(GUILD_EMOJIS.shield.button)
+      .setStyle(ButtonStyle.Primary);
+
+    return [
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        choosePaymentBtn,
+        cancelOrderBtn,
+        unclaimBtn,
+        takeoverBtn,
+        closeTicketBtn,
+      ),
+    ];
+  }
+
+  const claimTicketBtn = new ButtonBuilder()
+    .setCustomId(
+      buildCustomId({
+        domain: 'ticket',
+        action: 'claim',
+        entityId: String(orderId),
+      }),
+    )
+    .setLabel('Claim Ticket')
+    .setEmoji(GUILD_EMOJIS.shield.button)
+    .setStyle(ButtonStyle.Success);
 
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       choosePaymentBtn,
       cancelOrderBtn,
+      claimTicketBtn,
       closeTicketBtn,
     ),
   ];

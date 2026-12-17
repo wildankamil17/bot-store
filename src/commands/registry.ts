@@ -13,6 +13,7 @@ import { profilCommand } from './profil.js';
 import { createRekberCommand } from './rekber.js';
 import { statusCommand } from './status.js';
 import { stokCommand } from './stok.js';
+import { createTicketCommand } from './ticket.js';
 import type { SlashCommand } from './types.js';
 import { vouchCommand } from './vouch.js';
 
@@ -25,6 +26,7 @@ export function createRegisteredCommands(settingsRepo?: GuildSettingsRepository)
   const kirimManualCmd = createKirimManualCommand(safeSettingsRepo);
   const grupRobloxCmd = createGrupRobloxCommand(safeSettingsRepo);
   const rekberCmd = createRekberCommand(safeSettingsRepo);
+  const ticketCmd = createTicketCommand(safeSettingsRepo);
 
   return [
     panelCmd,
@@ -36,6 +38,7 @@ export function createRegisteredCommands(settingsRepo?: GuildSettingsRepository)
     kirimManualCmd,
     grupRobloxCmd,
     rekberCmd,
+    ticketCmd,
     paymentMethodCommand,
     orderCmd,
     orderAdminCmd,

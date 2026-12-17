@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { TicketClaimStatRow } from './ticket-repository.js';
 
 export type SupportTicketStatus = 'OPEN' | 'CLOSED';
 
@@ -13,6 +14,8 @@ export interface SupportTicketRecord {
   openedAt: string;
   closedAt: string | null;
   closedBy: string | null;
+  claimedBy: string | null;
+  claimedAt: string | null;
 }
 
 interface SupportTicketRow {
@@ -26,6 +29,8 @@ interface SupportTicketRow {
   opened_at: string;
   closed_at: string | null;
   closed_by: string | null;
+  claimed_by: string | null;
+  claimed_at: string | null;
 }
 
 function mapSupportTicket(row: SupportTicketRow): SupportTicketRecord {
@@ -40,8 +45,15 @@ function mapSupportTicket(row: SupportTicketRow): SupportTicketRecord {
     openedAt: row.opened_at,
     closedAt: row.closed_at,
     closedBy: row.closed_by,
+    claimedBy: row.claimed_by,
+    claimedAt: row.claimed_at,
   };
 }
+
+const SUPPORT_SELECT_COLUMNS = `
+  id, ticket_code, guild_id, customer_discord_id, channel_id,
+  topic, status, opened_at, closed_at, closed_by, claimed_by, claimed_at
+`;
 
 export class SupportTicketRepository {
   private readonly db: DatabaseSync;
@@ -87,14 +99,26 @@ export class SupportTicketRepository {
     const row = this.db
       .prepare(
         `
-        SELECT
-          id, ticket_code, guild_id, customer_discord_id, channel_id,
-          topic, status, opened_at, closed_at, closed_by
+        SELECT ${SUPPORT_SELECT_COLUMNS}
         FROM support_tickets
         WHERE id = ?
         `,
       )
       .get(id) as SupportTicketRow | undefined;
+
+    return row ? mapSupportTicket(row) : null;
+  }
+
+  public findByChannelId(channelId: string): SupportTicketRecord | null {
+    const row = this.db
+      .prepare(
+        `
+        SELECT ${SUPPORT_SELECT_COLUMNS}
+        FROM support_tickets
+        WHERE channel_id = ?
+        `,
+      )
+      .get(channelId) as SupportTicketRow | undefined;
 
     return row ? mapSupportTicket(row) : null;
   }
@@ -111,9 +135,7 @@ export class SupportTicketRepository {
     const row = this.db
       .prepare(
         `
-        SELECT
-          id, ticket_code, guild_id, customer_discord_id, channel_id,
-          topic, status, opened_at, closed_at, closed_by
+        SELECT ${SUPPORT_SELECT_COLUMNS}
         FROM support_tickets
         WHERE UPPER(ticket_code) = UPPER(?)
         `,
@@ -130,9 +152,7 @@ export class SupportTicketRepository {
     const row = this.db
       .prepare(
         `
-        SELECT
-          id, ticket_code, guild_id, customer_discord_id, channel_id,
-          topic, status, opened_at, closed_at, closed_by
+        SELECT ${SUPPORT_SELECT_COLUMNS}
         FROM support_tickets
         WHERE guild_id = ? AND customer_discord_id = ? AND status = 'OPEN'
         ORDER BY id DESC
@@ -142,6 +162,43 @@ export class SupportTicketRepository {
       .get(guildId, customerDiscordId) as SupportTicketRow | undefined;
 
     return row ? mapSupportTicket(row) : null;
+  }
+
+  public claimTicket(id: number, claimedBy: string, claimedAt?: string): SupportTicketRecord {
+    const now = claimedAt ?? new Date().toISOString();
+    this.db
+      .prepare(
+        `
+        UPDATE support_tickets
+        SET claimed_by = ?, claimed_at = ?
+        WHERE id = ?
+        `,
+      )
+      .run(claimedBy, now, id);
+
+    const updated = this.findById(id);
+    if (!updated) {
+      throw new Error(`Failed to reload claimed support ticket ${id}`);
+    }
+    return updated;
+  }
+
+  public unclaimTicket(id: number): SupportTicketRecord {
+    this.db
+      .prepare(
+        `
+        UPDATE support_tickets
+        SET claimed_by = NULL, claimed_at = NULL
+        WHERE id = ?
+        `,
+      )
+      .run(id);
+
+    const updated = this.findById(id);
+    if (!updated) {
+      throw new Error(`Failed to reload unclaimed support ticket ${id}`);
+    }
+    return updated;
   }
 
   public markClosed(id: number, closedBy: string, closedAt?: string): SupportTicketRecord {
@@ -161,5 +218,57 @@ export class SupportTicketRepository {
       throw new Error(`Failed to reload closed support ticket ${id}`);
     }
     return updated;
+  }
+
+  public listOpenByGuild(guildId: string, limit = 25): SupportTicketRecord[] {
+    const safeLimit = Math.max(1, Math.min(50, Math.trunc(limit)));
+    const rows = this.db
+      .prepare(
+        `
+        SELECT ${SUPPORT_SELECT_COLUMNS}
+        FROM support_tickets
+        WHERE guild_id = ? AND status = 'OPEN'
+        ORDER BY (claimed_by IS NOT NULL) ASC, opened_at ASC
+        LIMIT ?
+        `,
+      )
+      .all(guildId, safeLimit) as unknown as SupportTicketRow[];
+
+    return rows.map(mapSupportTicket);
+  }
+
+  public listClaimStats(guildId: string, sinceIsoUtc?: string): TicketClaimStatRow[] {
+    const sinceFilter = sinceIsoUtc ? 'AND claimed_at >= ?' : '';
+    const queryParams: Array<string> = sinceIsoUtc ? [guildId, sinceIsoUtc] : [guildId];
+
+    const rows = this.db
+      .prepare(
+        `
+        SELECT
+          claimed_by AS staff_discord_id,
+          COUNT(*) AS total_claimed,
+          COALESCE(SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END), 0) AS open_count,
+          COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END), 0) AS closed_count
+        FROM support_tickets
+        WHERE guild_id = ?
+          AND claimed_by IS NOT NULL
+          ${sinceFilter}
+        GROUP BY claimed_by
+        ORDER BY total_claimed DESC, closed_count DESC
+        `,
+      )
+      .all(...queryParams) as Array<{
+      staff_discord_id: string;
+      total_claimed: number;
+      open_count: number;
+      closed_count: number;
+    }>;
+
+    return rows.map((row) => ({
+      staffDiscordId: row.staff_discord_id,
+      totalClaimed: Number(row.total_claimed),
+      openCount: Number(row.open_count),
+      closedCount: Number(row.closed_count),
+    }));
   }
 }

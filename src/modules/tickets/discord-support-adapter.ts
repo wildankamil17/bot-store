@@ -18,6 +18,29 @@ import { STORE_BRAND } from '../../utils/format.js';
 import { GUILD_EMOJIS } from '../../utils/guild-emojis.js';
 import { buildTicketPermissionOverwrites } from './discord-ticket-adapter.js';
 
+export function buildSupportTicketWelcomeEmbed(params: {
+  ticketCode: string;
+  customerDiscordId: string;
+  topic: string;
+  brandColorHex: string | null;
+  claimedByDiscordId?: string | null;
+}) {
+  return createStoreEmbed({
+    title: `${STORE_BRAND.name} - Ticket Support ${params.ticketCode}`,
+    description: [
+      `Halo <@${params.customerDiscordId}>, terima kasih telah menghubungi support **${STORE_BRAND.name}**.`,
+      '',
+      `${GUILD_EMOJIS.report.tag} **Topik:** ${params.topic}`,
+      `${GUILD_EMOJIS.shield.tag} **Ditangani Oleh:** ${
+        params.claimedByDiscordId ? `<@${params.claimedByDiscordId}>` : '_Belum di-claim staff_'
+      }`,
+      `${GUILD_EMOJIS.ticket.tag} Jelaskan kendala atau kirim screenshot bukti pendukung langsung di channel ini.`,
+      `${GUILD_EMOJIS.warning.tag} Jangan pernah mengirim password akun atau cookie \`.ROBLOSECURITY\` di channel ini.`,
+    ].join('\n'),
+    brandColorHex: params.brandColorHex,
+  });
+}
+
 export class DiscordSupportTicketAdapter implements SupportTicketChannelAdapter {
   private readonly client: Client;
 
@@ -73,15 +96,10 @@ export class DiscordSupportTicketAdapter implements SupportTicketChannelAdapter 
     await textChannel.send({
       content: `<@${customerDiscordId}> <@&${staffRoleId}>`,
       embeds: [
-        createStoreEmbed({
-          title: `${STORE_BRAND.name} — Ticket Support ${ticketCode}`,
-          description: [
-            `Halo <@${customerDiscordId}>, terima kasih telah menghubungi support **${STORE_BRAND.name}**.`,
-            '',
-            `${GUILD_EMOJIS.report.tag} **Topik:** ${topic}`,
-            `${GUILD_EMOJIS.ticket.tag} Jelaskan kendala atau kirim screenshot bukti pendukung langsung di channel ini.`,
-            `${GUILD_EMOJIS.shield.tag} Jangan pernah mengirim password akun atau cookie \`.ROBLOSECURITY\` di channel ini.`,
-          ].join('\n'),
+        buildSupportTicketWelcomeEmbed({
+          ticketCode,
+          customerDiscordId,
+          topic,
           brandColorHex,
         }),
       ],

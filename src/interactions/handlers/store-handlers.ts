@@ -1,8 +1,10 @@
 import { MessageFlags, type MessageComponentInteraction } from 'discord.js';
 import { getOrderStatusLabel } from '../../modules/orders/order-state-machine.js';
 import { archiveAndDeleteTicketChannel } from '../../modules/tickets/ticket-channel-cleanup.js';
+import { syncOrderTicketClaimUi } from '../../modules/tickets/ticket-claim-sync.js';
 import type { GuildSettingsRepository } from '../../repositories/guild-settings-repository.js';
 import { formatIdr } from '../../utils/format.js';
+import { GUILD_EMOJIS } from '../../utils/guild-emojis.js';
 import { getComponentRouteKey, type ParsedCustomId } from '../custom-id.js';
 import { extractActorContext, safeReply, safeReplyComponentsV2 } from '../reply.js';
 import type { ComponentInteractionHandler } from '../router.js';
@@ -266,6 +268,78 @@ export function createStoreComponentHandlers(
     },
   );
 
+  // ac:v1:ticket:claim:<orderId>
+  handlers.set(
+    getComponentRouteKey('ticket', 'claim'),
+    async (interaction, parsed: ParsedCustomId, context) => {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const actor = extractActorContext(interaction);
+      const orderId = parsePositiveInt(parsed.entityId, 'orderId');
+      const settings =
+        actor.guildId && settingsRepo ? settingsRepo.findByGuildId(actor.guildId) : null;
+
+      const result = context.ticketService.claimOrderTicket(actor, orderId);
+      await syncOrderTicketClaimUi({
+        client: context.client,
+        logger: context.logger,
+        order: result.order,
+        claimedByDiscordId: result.ticket.claimedBy,
+        actorDiscordId: actor.userId,
+        actorUsername: actor.username,
+        action: result.takenOver ? 'TAKEOVER' : 'CLAIM',
+        previousClaimedBy: result.previousClaimedBy,
+        brandColorHex: settings?.brandColorHex ?? null,
+        controlMessage: interaction.message,
+      });
+
+      await safeReply(interaction, {
+        embeds: [
+          createSuccessEmbed(
+            result.takenOver ? 'Ticket Diambil Alih' : 'Ticket Berhasil Di-claim',
+            `${GUILD_EMOJIS.shield.tag} Kamu sekarang menjadi penanggung jawab ticket order \`${result.order.orderCode}\`.`,
+          ),
+        ],
+        ephemeral: true,
+      });
+    },
+  );
+
+  // ac:v1:ticket:unclaim:<orderId>
+  handlers.set(
+    getComponentRouteKey('ticket', 'unclaim'),
+    async (interaction, parsed: ParsedCustomId, context) => {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const actor = extractActorContext(interaction);
+      const orderId = parsePositiveInt(parsed.entityId, 'orderId');
+      const settings =
+        actor.guildId && settingsRepo ? settingsRepo.findByGuildId(actor.guildId) : null;
+
+      const result = context.ticketService.unclaimOrderTicket(actor, orderId);
+      await syncOrderTicketClaimUi({
+        client: context.client,
+        logger: context.logger,
+        order: result.order,
+        claimedByDiscordId: null,
+        actorDiscordId: actor.userId,
+        actorUsername: actor.username,
+        action: 'UNCLAIM',
+        previousClaimedBy: result.previousClaimedBy,
+        brandColorHex: settings?.brandColorHex ?? null,
+        controlMessage: interaction.message,
+      });
+
+      await safeReply(interaction, {
+        embeds: [
+          createSuccessEmbed(
+            'Klaim Ticket Dilepas',
+            `${GUILD_EMOJIS.refresh.tag} Klaim ticket order \`${result.order.orderCode}\` sudah dilepas dan terbuka untuk staff lain.`,
+          ),
+        ],
+        ephemeral: true,
+      });
+    },
+  );
+
   // ac:v1:ticket:close:<orderId>
   handlers.set(
     getComponentRouteKey('ticket', 'close'),
@@ -321,7 +395,8 @@ export function createStoreComponentHandlers(
             `• **Produk:** ${order.productSnapshot}${order.variantSnapshot ? ` — ${order.variantSnapshot}` : ''}`,
             `• **Total:** ${formatIdr(order.totalPrice)}`,
             `• **Status Terakhir:** **${getOrderStatusLabel(order.status)}**`,
-          ],
+            ticket.claimedBy ? `• **Ditangani Oleh:** <@${ticket.claimedBy}>` : null,
+          ].filter((line): line is string => line !== null),
           deletedByDiscordId: actor.userId,
           reason: `Order ticket ${order.orderCode} dihapus oleh staff ${actor.userId}`,
         });

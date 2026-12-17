@@ -834,21 +834,60 @@ export function buildVouchPromptRows(orderId: number): Array<ActionRowBuilder<Bu
 
 export function buildSupportTicketCloseRows(
   supportTicketId: number,
+  options: { claimedByDiscordId?: string | null } = {},
 ): Array<ActionRowBuilder<ButtonBuilder>> {
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(
-          buildCustomId({
-            domain: 'support',
-            action: 'close',
-            entityId: String(supportTicketId),
-          }),
-        )
-        .setLabel('Tutup Ticket Support')
-        .setStyle(ButtonStyle.Danger),
-    ),
-  ];
+  const closeBtn = new ButtonBuilder()
+    .setCustomId(
+      buildCustomId({
+        domain: 'support',
+        action: 'close',
+        entityId: String(supportTicketId),
+      }),
+    )
+    .setLabel('Tutup Ticket Support')
+    .setStyle(ButtonStyle.Danger);
+
+  if (options.claimedByDiscordId) {
+    const unclaimBtn = new ButtonBuilder()
+      .setCustomId(
+        buildCustomId({
+          domain: 'support',
+          action: 'unclaim',
+          entityId: String(supportTicketId),
+        }),
+      )
+      .setLabel('Lepas Klaim')
+      .setEmoji(GUILD_EMOJIS.refresh.button)
+      .setStyle(ButtonStyle.Secondary);
+
+    const takeoverBtn = new ButtonBuilder()
+      .setCustomId(
+        buildCustomId({
+          domain: 'support',
+          action: 'claim',
+          entityId: String(supportTicketId),
+        }),
+      )
+      .setLabel('Ambil Alih (Admin)')
+      .setEmoji(GUILD_EMOJIS.shield.button)
+      .setStyle(ButtonStyle.Primary);
+
+    return [new ActionRowBuilder<ButtonBuilder>().addComponents(unclaimBtn, takeoverBtn, closeBtn)];
+  }
+
+  const claimBtn = new ButtonBuilder()
+    .setCustomId(
+      buildCustomId({
+        domain: 'support',
+        action: 'claim',
+        entityId: String(supportTicketId),
+      }),
+    )
+    .setLabel('Claim Ticket')
+    .setEmoji(GUILD_EMOJIS.shield.button)
+    .setStyle(ButtonStyle.Success);
+
+  return [new ActionRowBuilder<ButtonBuilder>().addComponents(claimBtn, closeBtn)];
 }
 
 export function buildAnnouncementPanel(params: {

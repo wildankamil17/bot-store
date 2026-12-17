@@ -15,6 +15,7 @@ import {
   refreshCustomOrderPanelMessage,
 } from '../../modules/orders/custom-order-panel.js';
 import { archiveAndDeleteTicketChannel } from '../../modules/tickets/ticket-channel-cleanup.js';
+import { syncSupportTicketClaimUi } from '../../modules/tickets/ticket-claim-sync.js';
 import { publishVouchCardToChannel } from '../../modules/vouch/vouch-notifier.js';
 import type { GuildSettingsRepository } from '../../repositories/guild-settings-repository.js';
 import {
@@ -680,6 +681,76 @@ export function createStorefrontHandlers(settingsRepo: GuildSettingsRepository):
     },
   );
 
+  // ac:v1:support:claim:<supportTicketId>
+  componentHandlers.set(
+    getComponentRouteKey('support', 'claim'),
+    async (interaction, parsed: ParsedCustomId, context) => {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const actor = extractActorContext(interaction);
+      const supportTicketId = parsePositiveId(parsed.entityId, 'supportTicketId');
+      const settings = actor.guildId ? settingsRepo.findByGuildId(actor.guildId) : null;
+
+      const result = context.supportTicketService.claimSupportTicket(actor, supportTicketId);
+      await syncSupportTicketClaimUi({
+        client: context.client,
+        logger: context.logger,
+        ticket: result.ticket,
+        claimedByDiscordId: result.ticket.claimedBy,
+        actorDiscordId: actor.userId,
+        actorUsername: actor.username,
+        action: result.takenOver ? 'TAKEOVER' : 'CLAIM',
+        previousClaimedBy: result.previousClaimedBy,
+        brandColorHex: settings?.brandColorHex ?? null,
+        controlMessage: interaction.message,
+      });
+
+      await safeReply(interaction, {
+        embeds: [
+          createSuccessEmbed(
+            result.takenOver ? 'Ticket Support Diambil Alih' : 'Ticket Support Di-claim',
+            `${GUILD_EMOJIS.shield.tag} Kamu sekarang menjadi penanggung jawab ticket support \`${result.ticket.ticketCode}\`.`,
+          ),
+        ],
+        ephemeral: true,
+      });
+    },
+  );
+
+  // ac:v1:support:unclaim:<supportTicketId>
+  componentHandlers.set(
+    getComponentRouteKey('support', 'unclaim'),
+    async (interaction, parsed: ParsedCustomId, context) => {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const actor = extractActorContext(interaction);
+      const supportTicketId = parsePositiveId(parsed.entityId, 'supportTicketId');
+      const settings = actor.guildId ? settingsRepo.findByGuildId(actor.guildId) : null;
+
+      const result = context.supportTicketService.unclaimSupportTicket(actor, supportTicketId);
+      await syncSupportTicketClaimUi({
+        client: context.client,
+        logger: context.logger,
+        ticket: result.ticket,
+        claimedByDiscordId: null,
+        actorDiscordId: actor.userId,
+        actorUsername: actor.username,
+        action: 'UNCLAIM',
+        previousClaimedBy: result.previousClaimedBy,
+        brandColorHex: settings?.brandColorHex ?? null,
+        controlMessage: interaction.message,
+      });
+
+      await safeReply(interaction, {
+        embeds: [
+          createSuccessEmbed(
+            'Klaim Ticket Support Dilepas',
+            `${GUILD_EMOJIS.refresh.tag} Klaim ticket support \`${result.ticket.ticketCode}\` sudah dilepas dan terbuka untuk staff lain.`,
+          ),
+        ],
+        ephemeral: true,
+      });
+    },
+  );
+
   // ac:v1:support:close:<supportTicketId>
   componentHandlers.set(
     getComponentRouteKey('support', 'close'),
@@ -737,7 +808,8 @@ export function createStorefrontHandlers(settingsRepo: GuildSettingsRepository):
           `• **Kode Support:** \`${ticket.ticketCode}\``,
           `• **Pelanggan:** <@${ticket.customerDiscordId}>`,
           `• **Topik:** ${ticket.topic}`,
-        ],
+          ticket.claimedBy ? `• **Ditangani Oleh:** <@${ticket.claimedBy}>` : null,
+        ].filter((line): line is string => line !== null),
         deletedByDiscordId: actor.userId,
         reason: `Support ticket ${ticket.ticketCode} dihapus oleh staff ${actor.userId}`,
       });
