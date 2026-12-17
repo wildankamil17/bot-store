@@ -21,6 +21,7 @@ import type { CustomOrderPanelRepository } from '../repositories/custom-order-pa
 import type { InventoryRepository } from '../repositories/inventory-repository.js';
 import type { PaymentRepository } from '../repositories/payment-repository.js';
 import type { CatalogService } from '../services/catalog-service.js';
+import type { CustomerProfileService } from '../services/customer-profile-service.js';
 import type { DeliveryService } from '../services/delivery-service.js';
 import type { HealthService } from '../services/health-service.js';
 import type { InventoryService } from '../services/inventory-service.js';
@@ -56,6 +57,7 @@ export interface CommandContext {
   supportTicketService: SupportTicketService;
   supportTicketAdapter: SupportTicketChannelAdapter;
   vouchService: VouchService;
+  customerProfileService: CustomerProfileService;
   panelRefresher: StorefrontPanelRefresher;
   restockNotifier: RestockNotifier;
   catalogRepo: CatalogRepository;

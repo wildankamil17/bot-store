@@ -7,6 +7,7 @@ import type { BotEnv } from './config/env.js';
 import { openDatabase } from './database/connection.js';
 import { runMigrations } from './database/migrator.js';
 import { registerEvents } from './events/register-events.js';
+import { createCustomerProfileHandlers } from './interactions/handlers/customer-profile-handlers.js';
 import { createPaymentDeliveryHandlers } from './interactions/handlers/payment-delivery-handlers.js';
 import { createRekberHandlers } from './interactions/handlers/rekber-handlers.js';
 import { createStoreComponentHandlers } from './interactions/handlers/store-handlers.js';
@@ -44,6 +45,7 @@ import { TicketRepository } from './repositories/ticket-repository.js';
 import { VouchRepository } from './repositories/vouch-repository.js';
 import { AuditService } from './services/audit-service.js';
 import { CatalogService } from './services/catalog-service.js';
+import { CustomerProfileService } from './services/customer-profile-service.js';
 import { DeliveryService } from './services/delivery-service.js';
 import { HealthService } from './services/health-service.js';
 import { InventoryService } from './services/inventory-service.js';
@@ -259,6 +261,17 @@ export function createBotApplication(
   const parsedVipTiers = parseVipTiersConfig(env.VIP_TIERS);
   const vipTiers = parsedVipTiers.ok ? parsedVipTiers.tiers : [];
   const vipReplaceLowerRoles = env.VIP_REPLACE_LOWER_ROLES ?? true;
+  const customerProfileService = new CustomerProfileService({
+    orderRepo,
+    deliveryRepo,
+    reportRepo,
+    vouchRepo,
+    restockRepo,
+    settingsRepo,
+    permissionService,
+    auditService,
+    vipTiers,
+  });
   const salesFeed = {
     channelId: env.SALES_FEED_CHANNEL_ID ?? null,
     anonymizeBuyer: env.SALES_FEED_ANONYMIZE ?? true,
@@ -411,12 +424,14 @@ export function createBotApplication(
   const paymentDelivery = createPaymentDeliveryHandlers(settingsRepo);
   const storefrontHandlers = createStorefrontHandlers(settingsRepo);
   const rekberHandlers = createRekberHandlers(settingsRepo);
+  const customerProfileHandlers = createCustomerProfileHandlers();
 
   const mergedComponents = new Map([
     ...storeComponents,
     ...paymentDelivery.componentHandlers,
     ...storefrontHandlers.componentHandlers,
     ...rekberHandlers.componentHandlers,
+    ...customerProfileHandlers,
   ]);
   const mergedModals = new Map([
     ...paymentDelivery.modalHandlers,
@@ -446,6 +461,7 @@ export function createBotApplication(
     supportTicketService,
     supportTicketAdapter,
     vouchService,
+    customerProfileService,
     panelRefresher,
     restockNotifier,
     catalogRepo,

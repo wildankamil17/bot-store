@@ -9,6 +9,7 @@ import { createOrderCommand } from './order.js';
 import { createPanelCommand } from './panel.js';
 import { paymentMethodCommand } from './payment-method.js';
 import { produkCommand } from './produk.js';
+import { profilCommand } from './profil.js';
 import { createRekberCommand } from './rekber.js';
 import { statusCommand } from './status.js';
 import { stokCommand } from './stok.js';
@@ -38,6 +39,7 @@ export function createRegisteredCommands(settingsRepo?: GuildSettingsRepository)
     paymentMethodCommand,
     orderCmd,
     orderAdminCmd,
+    profilCommand,
     vouchCommand,
     statusCommand,
   ];

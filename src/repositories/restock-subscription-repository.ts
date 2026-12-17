@@ -10,6 +10,16 @@ export interface RestockSubscriptionRecord {
   notifiedAt: string | null;
 }
 
+export interface ActiveRestockSubscriptionDetail {
+  id: number;
+  productId: number;
+  variantId: number | null;
+  productName: string;
+  variantName: string | null;
+  effectivePrice: number;
+  createdAt: string;
+}
+
 interface RestockSubscriptionRow {
   id: number;
   guild_id: string;
@@ -192,5 +202,73 @@ export class RestockSubscriptionRepository {
     for (const id of ids) {
       stmt.run(now, id);
     }
+  }
+
+  public listActiveDetailsForUser(
+    guildId: string,
+    userDiscordId: string,
+    limit = 10,
+  ): ActiveRestockSubscriptionDetail[] {
+    const safeLimit = Math.max(1, Math.min(25, Math.trunc(limit)));
+    const rows = this.db
+      .prepare(
+        `
+        SELECT
+          rs.id AS id,
+          rs.product_id AS product_id,
+          rs.variant_id AS variant_id,
+          p.name AS product_name,
+          v.name AS variant_name,
+          COALESCE(v.price_override, p.price) AS effective_price,
+          rs.created_at AS created_at
+        FROM restock_subscriptions rs
+        INNER JOIN products p ON p.id = rs.product_id AND p.deleted_at IS NULL
+        LEFT JOIN product_variants v ON v.id = rs.variant_id
+        WHERE rs.guild_id = ?
+          AND rs.user_discord_id = ?
+          AND rs.notified_at IS NULL
+        ORDER BY rs.created_at DESC, rs.id DESC
+        LIMIT ?
+        `,
+      )
+      .all(guildId, userDiscordId, safeLimit) as Array<{
+      id: number;
+      product_id: number;
+      variant_id: number | null;
+      product_name: string;
+      variant_name: string | null;
+      effective_price: number;
+      created_at: string;
+    }>;
+
+    return rows.map((row) => ({
+      id: Number(row.id),
+      productId: Number(row.product_id),
+      variantId: row.variant_id === null ? null : Number(row.variant_id),
+      productName: row.product_name,
+      variantName: row.variant_name,
+      effectivePrice: Number(row.effective_price),
+      createdAt: row.created_at,
+    }));
+  }
+
+  public removeSubscriptionById(
+    guildId: string,
+    userDiscordId: string,
+    subscriptionId: number,
+  ): boolean {
+    const res = this.db
+      .prepare(
+        `
+        DELETE FROM restock_subscriptions
+        WHERE id = ?
+          AND guild_id = ?
+          AND user_discord_id = ?
+          AND notified_at IS NULL
+        `,
+      )
+      .run(subscriptionId, guildId, userDiscordId);
+
+    return res.changes === 1;
   }
 }

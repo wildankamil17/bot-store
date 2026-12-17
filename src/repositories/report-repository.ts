@@ -8,6 +8,18 @@ export interface TopSpenderRecord {
   orderCount: number;
 }
 
+export interface CustomerSpendStatsRecord {
+  totalSpentIdr: number;
+  totalOrdersCount: number;
+  paidOrdersCount: number;
+  completedOrdersCount: number;
+  autoDeliverableOrdersCount: number;
+  firstOrderAt: string | null;
+  lastOrderAt: string | null;
+  spenderRank: number | null;
+  totalSpendersCount: number;
+}
+
 export interface TransactionReportSummary {
   totalOrders: number;
   paidOrdersCount: number;
@@ -229,5 +241,98 @@ export class ReportRepository {
       .get(guildId, customerDiscordId) as { total_spent_idr: number } | undefined;
 
     return Number(row?.total_spent_idr ?? 0);
+  }
+
+  public getCustomerSpendStats(
+    guildId: string,
+    customerDiscordId: string,
+  ): CustomerSpendStatsRecord {
+    const row = this.db
+      .prepare(
+        `
+        SELECT
+          COUNT(*) AS total_orders,
+          COALESCE(SUM(CASE WHEN status IN ('PAID', 'PAID_NEEDS_STOCK', 'PROCESSING', 'DELIVERED', 'COMPLETED') THEN 1 ELSE 0 END), 0) AS paid_orders,
+          COALESCE(SUM(CASE WHEN status IN ('PAID', 'PAID_NEEDS_STOCK', 'PROCESSING', 'DELIVERED', 'COMPLETED') THEN total_price ELSE 0 END), 0) AS total_spent_idr,
+          COALESCE(SUM(CASE WHEN status IN ('DELIVERED', 'COMPLETED') THEN 1 ELSE 0 END), 0) AS completed_orders,
+          COALESCE(SUM(CASE WHEN delivery_mode = 'AUTO' AND status IN ('DELIVERED', 'COMPLETED') THEN 1 ELSE 0 END), 0) AS auto_deliverable_orders,
+          MIN(created_at) AS first_order_at,
+          MAX(created_at) AS last_order_at
+        FROM orders
+        WHERE guild_id = ? AND customer_discord_id = ?
+        `,
+      )
+      .get(guildId, customerDiscordId) as
+      | {
+          total_orders: number;
+          paid_orders: number;
+          total_spent_idr: number;
+          completed_orders: number;
+          auto_deliverable_orders: number;
+          first_order_at: string | null;
+          last_order_at: string | null;
+        }
+      | undefined;
+
+    const totalOrdersCount = Number(row?.total_orders ?? 0);
+    const paidOrdersCount = Number(row?.paid_orders ?? 0);
+    const totalSpentIdr = Number(row?.total_spent_idr ?? 0);
+    const completedOrdersCount = Number(row?.completed_orders ?? 0);
+    const autoDeliverableOrdersCount = Number(row?.auto_deliverable_orders ?? 0);
+
+    let spenderRank: number | null = null;
+    let totalSpendersCount = 0;
+
+    if (paidOrdersCount > 0) {
+      const rankRow = this.db
+        .prepare(
+          `
+          WITH spender_totals AS (
+            SELECT
+              customer_discord_id,
+              COALESCE(SUM(total_price), 0) AS total_spent_idr,
+              COUNT(*) AS order_count
+            FROM orders
+            WHERE guild_id = ?
+              AND status IN ('PAID', 'PAID_NEEDS_STOCK', 'PROCESSING', 'DELIVERED', 'COMPLETED')
+            GROUP BY customer_discord_id
+          )
+          SELECT
+            COUNT(*) AS total_spenders,
+            COALESCE(SUM(CASE
+              WHEN total_spent_idr > ?
+                OR (total_spent_idr = ? AND order_count > ?)
+                OR (total_spent_idr = ? AND order_count = ? AND customer_discord_id < ?)
+              THEN 1 ELSE 0 END), 0) AS higher_count
+          FROM spender_totals
+          `,
+        )
+        .get(
+          guildId,
+          totalSpentIdr,
+          totalSpentIdr,
+          paidOrdersCount,
+          totalSpentIdr,
+          paidOrdersCount,
+          customerDiscordId,
+        ) as { total_spenders: number; higher_count: number } | undefined;
+
+      totalSpendersCount = Number(rankRow?.total_spenders ?? 0);
+      if (totalSpendersCount > 0) {
+        spenderRank = Number(rankRow?.higher_count ?? 0) + 1;
+      }
+    }
+
+    return {
+      totalSpentIdr,
+      totalOrdersCount,
+      paidOrdersCount,
+      completedOrdersCount,
+      autoDeliverableOrdersCount,
+      firstOrderAt: row?.first_order_at ?? null,
+      lastOrderAt: row?.last_order_at ?? null,
+      spenderRank,
+      totalSpendersCount,
+    };
   }
 }

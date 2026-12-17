@@ -146,6 +146,11 @@ export function buildStoreStatusPanel(params: {
       .setLabel('Metode Bayar')
       .setEmoji(GUILD_EMOJIS.creditCard.button)
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(buildCustomId({ domain: 'profile', action: 'open' }))
+      .setLabel('Profil Saya')
+      .setEmoji(GUILD_EMOJIS.user.button)
+      .setStyle(ButtonStyle.Secondary),
   );
 
   container.addActionRowComponents(actionRow);
@@ -260,6 +265,11 @@ export function buildPricelistPanel(params: {
       .setCustomId(buildCustomId({ domain: 'support', action: 'open' }))
       .setLabel('Tanya Admin / Support')
       .setEmoji(GUILD_EMOJIS.ticket.button)
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(buildCustomId({ domain: 'profile', action: 'open' }))
+      .setLabel('Profil Saya')
+      .setEmoji(GUILD_EMOJIS.user.button)
       .setStyle(ButtonStyle.Secondary),
   ];
 
@@ -438,6 +448,11 @@ export function buildQuickOrderPanel(params: {
       .setCustomId(buildCustomId({ domain: 'support', action: 'open' }))
       .setLabel('Buka Support')
       .setEmoji(GUILD_EMOJIS.ticket.button)
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(buildCustomId({ domain: 'profile', action: 'open' }))
+      .setLabel('Profil & Kode Saya')
+      .setEmoji(GUILD_EMOJIS.user.button)
       .setStyle(ButtonStyle.Secondary),
   ];
 

@@ -50,6 +50,12 @@ function mapVouch(row: VouchRow): VouchRecord {
   };
 }
 
+export interface CustomerVouchSummary {
+  vouchCount: number;
+  averageRating: number;
+  vouchedOrderIds: number[];
+}
+
 export class VouchRepository {
   private readonly db: DatabaseSync;
 
@@ -186,6 +192,36 @@ export class VouchRepository {
     return {
       totalCount: Number(row?.total_count ?? 0),
       averageRating: Number(row?.avg_rating ?? 0),
+    };
+  }
+
+  public getCustomerVouchSummary(guildId: string, customerDiscordId: string): CustomerVouchSummary {
+    const rows = this.db
+      .prepare(
+        `
+        SELECT order_id, rating
+        FROM vouches
+        WHERE guild_id = ? AND customer_discord_id = ?
+        ORDER BY id DESC
+        `,
+      )
+      .all(guildId, customerDiscordId) as Array<{ order_id: number; rating: number }>;
+
+    if (rows.length === 0) {
+      return { vouchCount: 0, averageRating: 0, vouchedOrderIds: [] };
+    }
+
+    let ratingSum = 0;
+    const vouchedOrderIds: number[] = [];
+    for (const row of rows) {
+      ratingSum += Number(row.rating);
+      vouchedOrderIds.push(Number(row.order_id));
+    }
+
+    return {
+      vouchCount: rows.length,
+      averageRating: ratingSum / rows.length,
+      vouchedOrderIds,
     };
   }
 }
