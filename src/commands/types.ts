@@ -8,6 +8,7 @@ import type {
 } from 'discord.js';
 import type { Logger } from 'pino';
 import type { AiCsResponder } from '../modules/ai/ai-cs-responder.js';
+import type { WebsiteBridgeWorker } from '../modules/bridge/website-bridge-worker.js';
 import type { ServerBoosterHandler } from '../modules/community/booster-handler.js';
 import type { WelcomeMemberHandler } from '../modules/community/welcome-handler.js';
 import type { RestockNotifier } from '../modules/inventory/restock-notifier.js';
@@ -77,6 +78,7 @@ export interface CommandContext {
   vipReplaceLowerRoles: boolean;
   salesFeed: SalesFeedConfig;
   paymentProofLogChannelId: string | null;
+  websiteBridge: WebsiteBridgeWorker;
   startedAtMs: number;
 }
 

@@ -1,6 +1,7 @@
-import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { extractActorContext, safeReply } from '../interactions/reply.js';
 import { buildConfigEmbed, buildStatusEmbed } from '../ui/embeds/system-embeds.js';
+import { formatIdr, formatWib, STORE_BRAND } from '../utils/format.js';
 import type { SlashCommand } from './types.js';
 
 export const statusCommand: SlashCommand = {
@@ -23,6 +24,48 @@ export const statusCommand: SlashCommand = {
     });
     const configSummary = context.setupService.getConfigSummary(actor);
 
+    const bridge = context.websiteBridge.getStatusSummary();
+    const bridgeEmbed = new EmbedBuilder()
+      .setColor(bridge.connected ? 0xa5e34a : bridge.enabled ? 0xb45309 : 0x64748b)
+      .setTitle('Website Bridge (tokoacil.web.id)')
+      .setDescription(
+        !bridge.enabled
+          ? 'Status: **Nonaktif** (Isi `WEBSITE_BRIDGE_URL` & `WEBSITE_BRIDGE_SECRET` di `.env`).'
+          : bridge.connected
+            ? `Status: **Terhubung Real-Time** ke \`${bridge.websiteUrl}\``
+            : `Status: **Menunggu / Terputus** (${bridge.lastError ?? 'Menunggu sinkronisasi awal'})`,
+      )
+      .addFields(
+        {
+          name: 'Sinkronisasi Terakhir',
+          value: bridge.lastSyncAt ? formatWib(bridge.lastSyncAt) : 'Belum pernah',
+          inline: true,
+        },
+        {
+          name: 'Toko Web & Tarif Robux',
+          value: bridge.storeSnapshot
+            ? `${bridge.storeSnapshot.storeOpen ? 'BUKA' : 'TUTUP'} · Rp${bridge.storeSnapshot.robuxRateUsn}/R$`
+            : '-',
+          inline: true,
+        },
+        {
+          name: 'Omzet Web Hari Ini',
+          value: bridge.storeSnapshot
+            ? `${formatIdr(bridge.storeSnapshot.todayRevenueIdr)} (${bridge.storeSnapshot.todayOrders} order)`
+            : '-',
+          inline: true,
+        },
+        {
+          name: 'Stok Brankas Kode Web',
+          value: bridge.storeSnapshot
+            ? `${bridge.storeSnapshot.vaultTotalAvailable} kode siap kirim · ${bridge.storeSnapshot.waitingVerificationCount} bukti menunggu`
+            : '-',
+          inline: false,
+        },
+      )
+      .setFooter({ text: STORE_BRAND.footerText })
+      .setTimestamp(new Date());
+
     await safeReply(interaction, {
       embeds: [
         buildStatusEmbed(snapshot),
@@ -32,6 +75,7 @@ export const statusCommand: SlashCommand = {
           context.aiCsResponder.getStatusSummary(),
           context.salesFeed,
         ),
+        bridgeEmbed,
       ],
       ephemeral: true,
     });

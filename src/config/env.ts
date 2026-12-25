@@ -209,6 +209,14 @@ export const botEnvSchema = databaseEnvSchema.extend({
   ROBLOX_OAUTH_REDIRECT_URI: optionalUrl,
   ROBLOX_TOKEN_ENCRYPTION_KEY: optionalHexKey64,
   WEB_BASE_URL: optionalUrl,
+  // Website Bridge (Sinkronisasi 2 arah dengan tokoacil.web.id)
+  WEBSITE_BRIDGE_URL: optionalUrl,
+  WEBSITE_BRIDGE_SECRET: optionalHexKey64,
+  WEBSITE_BRIDGE_POLL_SECONDS: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(5).max(120).default(8),
+  ),
+  WEBSITE_BRIDGE_SYNC_DISCORD_ORDERS: optionalBooleanDefaultTrue,
 });
 
 export type DatabaseEnv = z.infer<typeof databaseEnvSchema>;

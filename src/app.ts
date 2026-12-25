@@ -12,8 +12,10 @@ import { createPaymentDeliveryHandlers } from './interactions/handlers/payment-d
 import { createRekberHandlers } from './interactions/handlers/rekber-handlers.js';
 import { createStoreComponentHandlers } from './interactions/handlers/store-handlers.js';
 import { createStorefrontHandlers } from './interactions/handlers/storefront-handlers.js';
+import { createWebsiteBridgeHandlers } from './interactions/handlers/website-bridge-handlers.js';
 import { InteractionRouter } from './interactions/router.js';
 import { AiCsResponder, resolveStoreInfoChannels } from './modules/ai/ai-cs-responder.js';
+import { WebsiteBridgeWorker } from './modules/bridge/website-bridge-worker.js';
 import { HttpGeminiCsAdapter, type AiCsModelAdapter } from './modules/ai/gemini-cs-adapter.js';
 import { ServerBoosterHandler } from './modules/community/booster-handler.js';
 import { WelcomeMemberHandler, parseRoleIdList } from './modules/community/welcome-handler.js';
@@ -425,6 +427,24 @@ export function createBotApplication(
   const storefrontHandlers = createStorefrontHandlers(settingsRepo);
   const rekberHandlers = createRekberHandlers(settingsRepo);
   const customerProfileHandlers = createCustomerProfileHandlers();
+  const websiteBridgeHandlers = createWebsiteBridgeHandlers(settingsRepo, permissionService);
+
+  const websiteBridge = new WebsiteBridgeWorker({
+    websiteUrl: env.WEBSITE_BRIDGE_URL,
+    bridgeSecret: env.WEBSITE_BRIDGE_SECRET,
+    pollSeconds: env.WEBSITE_BRIDGE_POLL_SECONDS,
+    syncDiscordOrders: env.WEBSITE_BRIDGE_SYNC_DISCORD_ORDERS ?? true,
+    botVersion: APP_VERSION,
+    guildId: env.DISCORD_GUILD_ID,
+    databasePath: env.DATABASE_PATH,
+    discord: client,
+    db,
+    logger,
+    settingsRepo,
+    panelRefresher,
+    salesFeedChannelId: salesFeed.channelId,
+    paymentProofLogChannelId,
+  });
 
   const mergedComponents = new Map([
     ...storeComponents,
@@ -432,6 +452,7 @@ export function createBotApplication(
     ...storefrontHandlers.componentHandlers,
     ...rekberHandlers.componentHandlers,
     ...customerProfileHandlers,
+    ...websiteBridgeHandlers,
   ]);
   const mergedModals = new Map([
     ...paymentDelivery.modalHandlers,
@@ -481,6 +502,7 @@ export function createBotApplication(
     vipReplaceLowerRoles,
     salesFeed,
     paymentProofLogChannelId,
+    websiteBridge,
     startedAtMs,
   };
 
@@ -501,6 +523,7 @@ export function createBotApplication(
 
     shutdownPromise = (async () => {
       logger.info({ reason }, 'Initiating graceful shutdown');
+      websiteBridge.stop();
       orderExpirySweeper.stop();
       autoBackupScheduler.stop();
       await dashboardServer.stop();
@@ -535,6 +558,7 @@ export function createBotApplication(
     await client.login(env.DISCORD_TOKEN);
     orderExpirySweeper.start();
     autoBackupScheduler.start();
+    websiteBridge.start();
     await dashboardServer.start();
   };
 

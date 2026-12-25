@@ -1,12 +1,13 @@
-import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { extractActorContext, safeReply } from '../interactions/reply.js';
 import { resolveVipTierForSpend } from '../modules/loyalty/vip-tiers.js';
 import { notifyPaymentSubmitted } from '../modules/payments/channel-notifier.js';
 import type { GuildSettingsRepository } from '../repositories/guild-settings-repository.js';
 import { buildBuyerOrderCodeRecoveryRows } from '../ui/components/payment-delivery-components.js';
-import { createSuccessEmbed } from '../ui/embeds/base-embed.js';
+import { createErrorEmbed, createSuccessEmbed } from '../ui/embeds/base-embed.js';
 import { buildCustomerOrdersEmbed, buildOrderDetailEmbed } from '../ui/embeds/store-embeds.js';
 import { ValidationError } from '../utils/errors.js';
+import { formatIdr, formatWib, STORE_BRAND } from '../utils/format.js';
 import type { SlashCommand } from './types.js';
 
 export function createOrderCommand(settingsRepo?: GuildSettingsRepository): SlashCommand {
@@ -107,7 +108,66 @@ export function createOrderCommand(settingsRepo?: GuildSettingsRepository): Slas
       }
 
       if (subcommand === 'lihat') {
-        const orderCode = interaction.options.getString('kode_order', true);
+        const orderCode = interaction.options.getString('kode_order', true).trim();
+
+        // Support live Website order lookup (ACIL-YYYYMMDD-XXXXXX) directly from Discord!
+        if (/^ACIL-\d{8}-[A-Z0-9]{6}$/i.test(orderCode) && context.websiteBridge.isEnabled()) {
+          const webOrder = await context.websiteBridge.lookupWebsiteOrder(orderCode);
+          if (!webOrder) {
+            await safeReply(interaction, {
+              embeds: [
+                createErrorEmbed(
+                  'Pesanan Website Tidak Ditemukan',
+                  `Order ID \`${orderCode.toUpperCase()}\` tidak ditemukan di database \`tokoacil.web.id\`.`,
+                ),
+              ],
+              ephemeral: true,
+            });
+            return;
+          }
+
+          const latestTimeline = webOrder.timeline
+            .slice(0, 3)
+            .map((t) => `- **[${t.status}]** ${t.note} (${formatWib(t.createdAt)})`)
+            .join('\n');
+
+          const webEmbed = new EmbedBuilder()
+            .setColor(webOrder.status === 'Completed' ? 0x15803d : 0xa5e34a)
+            .setTitle(`Status Pesanan Website - ${webOrder.orderId}`)
+            .setDescription(
+              `Status Saat Ini: **${webOrder.status}**\nCek & ambil kode digital Anda secara aman di: **https://tokoacil.web.id/cek-pesanan**`,
+            )
+            .addFields(
+              {
+                name: 'Produk',
+                value: `${webOrder.productName}\n${webOrder.variantLabel} (x${webOrder.quantity})`,
+                inline: true,
+              },
+              { name: 'Total', value: formatIdr(webOrder.totalIdr), inline: true },
+              { name: 'Pembayaran', value: webOrder.paymentMethodLabel, inline: true },
+              {
+                name: 'Kode Digital',
+                value: webOrder.hasRedeemCode
+                  ? 'Sudah siap! Buka halaman Cek Pesanan di website dengan email order Anda.'
+                  : webOrder.isAutoCode
+                    ? 'Akan terbuka otomatis setelah pembayaran diverifikasi.'
+                    : 'Pengiriman manual/in-game (tanpa kode redeem).',
+                inline: false,
+              },
+              ...(latestTimeline
+                ? [{ name: 'Riwayat Terbaru', value: latestTimeline.slice(0, 1000), inline: false }]
+                : []),
+            )
+            .setFooter({ text: `${STORE_BRAND.name} Website Bridge` })
+            .setTimestamp(new Date(webOrder.updatedAt));
+
+          await safeReply(interaction, {
+            embeds: [webEmbed],
+            ephemeral: true,
+          });
+          return;
+        }
+
         const order = context.orderService.getOrderByCodeForActor(actor, orderCode);
         const canRecoverAutoCode =
           order.customerDiscordId === actor.userId &&
